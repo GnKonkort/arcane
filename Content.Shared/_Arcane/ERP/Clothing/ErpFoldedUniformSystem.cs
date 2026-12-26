@@ -13,21 +13,19 @@ public sealed class ErpFoldedUniformSystem : EntitySystem
 {
     [Dependency] private readonly SharedHumanoidAppearanceSystem _humanoid = default!;
 
-    public override void Initialize()
+    /// <summary>
+    /// Called from the existing fold handler. A second subscription to
+    /// <see cref="FoldedEvent"/> on the same component crashes startup.
+    /// </summary>
+    public void HandleFolded(EntityUid uid, bool folded)
     {
-        base.Initialize();
-        SubscribeLocalEvent<FoldableClothingComponent, FoldedEvent>(OnFolded);
-    }
-
-    private void OnFolded(Entity<FoldableClothingComponent> ent, ref FoldedEvent args)
-    {
-        if (!TryComp<ClothingComponent>(ent, out var clothing) ||
+        if (!TryComp<ClothingComponent>(uid, out var clothing) ||
             clothing.InSlotFlag != SlotFlags.INNERCLOTHING)
         {
             return;
         }
 
-        var wearer = Transform(ent).ParentUid;
+        var wearer = Transform(uid).ParentUid;
         if (!TryComp<HumanoidAppearanceComponent>(wearer, out var humanoid))
             return;
 
@@ -35,11 +33,20 @@ public sealed class ErpFoldedUniformSystem : EntitySystem
         _humanoid.SetLayerVisibility(
             (wearer, humanoid),
             HumanoidVisualLayers.ErpChest,
-            visible: args.IsFolded,
+            visible: folded,
             SlotFlags.INNERCLOTHING,
             ref dirty);
 
         if (dirty)
             Dirty(wearer, humanoid);
+
+        var ev = new ErpUniformFoldedEvent(uid, folded);
+        RaiseLocalEvent(wearer, ref ev);
     }
 }
+
+/// <summary>
+/// Raised on the wearer after a uniform is folded or unfolded.
+/// </summary>
+[ByRefEvent]
+public readonly record struct ErpUniformFoldedEvent(EntityUid Clothing, bool Folded);

@@ -3,7 +3,6 @@ using Content.Shared._Arcane.ERP.OrgansAppearance;
 using Content.Shared._Arcane.ERP.Preferences;
 using Content.Shared.Clothing;
 using Content.Shared.Clothing.Components;
-using Content.Shared.Foldable;
 using Content.Shared.Humanoid;
 using Content.Shared.Inventory;
 
@@ -24,7 +23,7 @@ public sealed class EroticCoverageSystem : EntitySystem
         SubscribeLocalEvent<HumanoidAppearanceComponent, ClothingDidUnequippedEvent>(OnUnequipped);
         SubscribeLocalEvent<HumanoidAppearanceComponent, WearerMaskToggledEvent>(OnMaskToggled);
         SubscribeLocalEvent<ErpOrganVisualsComponent, ComponentStartup>(OnVisualsStartup);
-        SubscribeLocalEvent<FoldableClothingComponent, FoldedEvent>(OnUniformFolded);
+        SubscribeLocalEvent<HumanoidAppearanceComponent, ErpUniformFoldedEvent>(OnUniformFolded);
     }
 
     private void OnEquipped(Entity<HumanoidAppearanceComponent> ent, ref ClothingDidEquippedEvent args)
@@ -39,11 +38,10 @@ public sealed class EroticCoverageSystem : EntitySystem
     private void OnVisualsStartup(Entity<ErpOrganVisualsComponent> ent, ref ComponentStartup args)
         => RefreshCoverage(ent);
 
-    private void OnUniformFolded(Entity<FoldableClothingComponent> ent, ref FoldedEvent args)
+    private void OnUniformFolded(Entity<HumanoidAppearanceComponent> ent, ref ErpUniformFoldedEvent args)
     {
-        var wearer = Transform(ent).ParentUid;
-        if (HasComp<ErpOrganVisualsComponent>(wearer))
-            RefreshCoverage(wearer);
+        if (HasComp<ErpOrganVisualsComponent>(ent))
+            RefreshCoverage(ent);
     }
 
     public void RefreshCoverage(EntityUid uid)

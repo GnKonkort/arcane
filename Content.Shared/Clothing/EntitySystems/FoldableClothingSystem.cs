@@ -125,5 +125,10 @@ public sealed class FoldableClothingSystem : EntitySystem
             }
             // Goobstation end
         }
+
+        // Arcane: folded uniforms uncover the chest. Hooked here because FoldedEvent
+        // already has a directed subscription on FoldableClothingComponent.
+        EntityManager.System<Content.Shared._Arcane.ERP.Clothing.ErpFoldedUniformSystem>()
+            .HandleFolded(ent.Owner, args.IsFolded);
     }
 }

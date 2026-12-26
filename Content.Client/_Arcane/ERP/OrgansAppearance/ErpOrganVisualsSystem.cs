@@ -6,7 +6,6 @@ using Content.Shared._Arcane.ERP.Organs;
 using Content.Shared._Arcane.ERP.OrgansAppearance;
 using Content.Shared._Arcane.ERP.Preferences;
 using Content.Shared.Clothing.Components;
-using Content.Shared.Foldable;
 using Content.Shared.Humanoid;
 using Content.Shared.Inventory;
 using Robust.Client.GameObjects;
@@ -43,7 +42,7 @@ public sealed class ErpOrganVisualsSystem : EntitySystem
         SubscribeLocalEvent<ErpOrganVisualsComponent, AfterAutoHandleStateEvent>(OnOrganState);
         SubscribeLocalEvent<ErpOrganVisualsComponent, ComponentShutdown>(OnOrganShutdown);
         SubscribeLocalEvent<HumanoidAppearanceComponent, HumanoidProfileLoadedEvent>(OnPreviewProfileLoaded);
-        SubscribeLocalEvent<FoldableClothingComponent, FoldedEvent>(OnPreviewUniformFolded);
+        SubscribeLocalEvent<HumanoidAppearanceComponent, ErpUniformFoldedEvent>(OnPreviewUniformFolded);
     }
 
     private void BuildLookupTables()
@@ -177,21 +176,20 @@ public sealed class ErpOrganVisualsSystem : EntitySystem
         return !mask.IsToggled;
     }
 
-    private void OnPreviewUniformFolded(Entity<FoldableClothingComponent> ent, ref FoldedEvent args)
+    private void OnPreviewUniformFolded(Entity<HumanoidAppearanceComponent> ent, ref ErpUniformFoldedEvent args)
     {
-        var wearer = Transform(ent).ParentUid;
-        if (!IsClientSide(wearer) ||
-            !_previewPrefs.ContainsKey(wearer) ||
-            !TryComp<ErpOrganVisualsComponent>(wearer, out var visuals) ||
-            !TryComp<SpriteComponent>(wearer, out var sprite))
+        if (!IsClientSide(ent) ||
+            !_previewPrefs.ContainsKey(ent) ||
+            !TryComp<ErpOrganVisualsComponent>(ent, out var visuals) ||
+            !TryComp<SpriteComponent>(ent, out var sprite))
         {
             return;
         }
 
-        visuals.CoveredSlots = GetPreviewCoveredSlots(wearer);
-        ApplyOrganLayers((wearer, visuals), CompOrNull<HumanoidAppearanceComponent>(wearer), sprite);
+        visuals.CoveredSlots = GetPreviewCoveredSlots(ent);
+        ApplyOrganLayers((ent, visuals), ent.Comp, sprite);
         EntityManager.System<Content.Client._Arcane.DirectionalLayering.DirectionalLayeringSystem>()
-            .ReapplyAfterOrganLayers(wearer);
+            .ReapplyAfterOrganLayers(ent.Owner);
     }
 
     private void OnOrganState(Entity<ErpOrganVisualsComponent> ent, ref AfterAutoHandleStateEvent args)
