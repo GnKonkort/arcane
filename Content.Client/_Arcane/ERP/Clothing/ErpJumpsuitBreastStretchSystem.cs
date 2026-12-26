@@ -54,7 +54,7 @@ public sealed class ErpJumpsuitBreastStretchSystem : EntitySystem
     private readonly MemoryContentRoot _memoryRoot = new();
     private bool _rootMounted;
 
-    private const int StretchGenVersion = 12;
+    private const int StretchGenVersion = 13;
     private readonly Dictionary<(string rsi, string state, string breastRsi, int size, string species, Sex sex, int gen), ResPath> _rsiCache = new();
 
     public override void Initialize()
@@ -711,7 +711,6 @@ public sealed class ErpJumpsuitBreastStretchSystem : EntitySystem
                 if (!TrySamplePatternCloth(original, origW, ox, oy, tile, px, py, fillColor, out var sample))
                     continue;
 
-                sample.A = 255;
                 pending.Add((cIdx, sample));
             }
 
@@ -759,7 +758,6 @@ public sealed class ErpJumpsuitBreastStretchSystem : EntitySystem
         var outline = EstimateOutlineColorInBand(original, origW, ox, oy, tile, oy, chestY1, fillColor);
         if (outline.A < AlphaThreshold)
             outline = Darken(fillColor, 0.72f);
-        outline.A = 255;
 
         var tileCx = ox + 15.5f;
         var breastCx = (bMinX + bMaxX) * 0.5f;
@@ -817,7 +815,6 @@ public sealed class ErpJumpsuitBreastStretchSystem : EntitySystem
             {
                 if (!TrySamplePatternCloth(original, origW, ox, oy, tile, px, py, fillColor, out var breastFill))
                     breastFill = fillColor;
-                breastFill.A = 255;
                 clothing[cIdx] = breastFill;
                 continue;
             }
@@ -839,7 +836,6 @@ public sealed class ErpJumpsuitBreastStretchSystem : EntitySystem
 
             if (!TrySamplePatternCloth(original, origW, ox, oy, tile, px, py, fillColor, out var sample))
                 sample = fillColor;
-            sample.A = 255;
             clothing[cIdx] = sample;
         }
 
@@ -877,7 +873,6 @@ public sealed class ErpJumpsuitBreastStretchSystem : EntitySystem
     {
         if (!TrySamplePatternCloth(original, origW, ox, oy, tile, px, py, fillColor, out var sample))
             sample = fillColor;
-        sample.A = 255;
         clothing[py * clothW + px] = sample;
     }
 
@@ -1119,7 +1114,6 @@ public sealed class ErpJumpsuitBreastStretchSystem : EntitySystem
             if (IsUsableFillSample(original, origW, ox, oy, tile, mx, my, mirrored, fillFallback))
             {
                 sample = mirrored;
-                sample.A = 255;
                 return true;
             }
         }
@@ -1144,7 +1138,6 @@ public sealed class ErpJumpsuitBreastStretchSystem : EntitySystem
                     continue;
 
                 sample = p;
-                sample.A = 255;
                 return true;
             }
         }
@@ -1153,7 +1146,6 @@ public sealed class ErpJumpsuitBreastStretchSystem : EntitySystem
         if (IsUsableFillSample(original, origW, ox, oy, tile, qx, qy, q, fillFallback))
         {
             sample = q;
-            sample.A = 255;
             return true;
         }
 
@@ -1175,7 +1167,12 @@ public sealed class ErpJumpsuitBreastStretchSystem : EntitySystem
         Rgba32 p,
         Rgba32 fill)
     {
-        if (p.A < SolidClothAlpha)
+        // Sheer cloth never reaches the solid-cloth alpha. Rejecting it leaves
+        // the fill estimator with no sample, and the breast is painted black.
+        var minAlpha = fill.A >= AlphaThreshold && fill.A < SolidClothAlpha
+            ? AlphaThreshold
+            : SolidClothAlpha;
+        if (p.A < minAlpha)
             return false;
 
         if (IsOriginalOutlinePixel(original, origW, ox, oy, tile, x, y))
@@ -1282,7 +1279,9 @@ public sealed class ErpJumpsuitBreastStretchSystem : EntitySystem
         var sumR = 0;
         var sumG = 0;
         var sumB = 0;
+        var sumA = 0;
         var count = 0;
+        var opaque = true;
 
         for (var y = oy; y < oy + tile; y++)
         for (var x = ox; x < ox + tile; x++)
@@ -1298,65 +1297,30 @@ public sealed class ErpJumpsuitBreastStretchSystem : EntitySystem
             sumR += p.R;
             sumG += p.G;
             sumB += p.B;
+            sumA += p.A;
+            if (p.A < SolidClothAlpha)
+                opaque = false;
             count++;
         }
 
         if (count == 0)
             return Darken(fill, 0.72f);
 
-        return new Rgba32(
-            (byte) (sumR / count),
-            (byte) (sumG / count),
-            (byte) (sumB / count),
-            255);
+        return AverageCloth(sumR, sumG, sumB, sumA, count, opaque);
     }
 
     private static Rgba32 EstimateFillColor(Span<Rgba32> original, int origW, int ox, int oy, int tile)
     {
-        var sumR = 0;
-        var sumG = 0;
-        var sumB = 0;
-        var count = 0;
+        if (TryAverageFill(original, origW, ox, oy, tile, oy, oy + tile, SolidClothAlpha, skipOutline: true, out var solidInterior))
+            return solidInterior;
+        if (TryAverageFill(original, origW, ox, oy, tile, oy, oy + tile, SolidClothAlpha, skipOutline: false, out var solid))
+            return solid;
+        if (TryAverageFill(original, origW, ox, oy, tile, oy, oy + tile, AlphaThreshold, skipOutline: true, out var sheerInterior))
+            return sheerInterior;
+        if (TryAverageFill(original, origW, ox, oy, tile, oy, oy + tile, AlphaThreshold, skipOutline: false, out var sheer))
+            return sheer;
 
-        for (var y = oy; y < oy + tile; y++)
-        for (var x = ox; x < ox + tile; x++)
-        {
-            var p = original[y * origW + x];
-            if (p.A < SolidClothAlpha)
-                continue;
-            // Geometric edge only — avoid recursion with tonal outline.
-            if (IsOriginalOutlinePixel(original, origW, ox, oy, tile, x, y))
-                continue;
-
-            sumR += p.R;
-            sumG += p.G;
-            sumB += p.B;
-            count++;
-        }
-
-        if (count == 0)
-        {
-            for (var y = oy; y < oy + tile; y++)
-            for (var x = ox; x < ox + tile; x++)
-            {
-                var p = original[y * origW + x];
-                if (p.A < SolidClothAlpha)
-                    continue;
-                sumR += p.R;
-                sumG += p.G;
-                sumB += p.B;
-                count++;
-            }
-        }
-
-        if (count == 0)
-            return default;
-
-        return new Rgba32(
-            (byte) (sumR / count),
-            (byte) (sumG / count),
-            (byte) (sumB / count),
-            255);
+        return default;
     }
 
     private static Rgba32 EstimateFillColorInBand(
@@ -1368,36 +1332,15 @@ public sealed class ErpJumpsuitBreastStretchSystem : EntitySystem
         int y0,
         int y1Exclusive)
     {
-        var sumR = 0;
-        var sumG = 0;
-        var sumB = 0;
-        var count = 0;
         var yStart = Math.Max(oy, y0);
         var yEnd = Math.Min(oy + tile, y1Exclusive);
 
-        for (var y = yStart; y < yEnd; y++)
-        for (var x = ox; x < ox + tile; x++)
-        {
-            var p = original[y * origW + x];
-            if (p.A < SolidClothAlpha)
-                continue;
-            if (IsOriginalOutlinePixel(original, origW, ox, oy, tile, x, y))
-                continue;
+        if (TryAverageFill(original, origW, ox, oy, tile, yStart, yEnd, SolidClothAlpha, skipOutline: true, out var solid))
+            return solid;
+        if (TryAverageFill(original, origW, ox, oy, tile, yStart, yEnd, AlphaThreshold, skipOutline: false, out var sheer))
+            return sheer;
 
-            sumR += p.R;
-            sumG += p.G;
-            sumB += p.B;
-            count++;
-        }
-
-        if (count == 0)
-            return default;
-
-        return new Rgba32(
-            (byte) (sumR / count),
-            (byte) (sumG / count),
-            (byte) (sumB / count),
-            255);
+        return default;
     }
 
     private static Rgba32 EstimateOutlineColorInBand(
@@ -1413,7 +1356,9 @@ public sealed class ErpJumpsuitBreastStretchSystem : EntitySystem
         var sumR = 0;
         var sumG = 0;
         var sumB = 0;
+        var sumA = 0;
         var count = 0;
+        var opaque = true;
         var yStart = Math.Max(oy, y0);
         var yEnd = Math.Min(oy + tile, y1Exclusive);
 
@@ -1431,17 +1376,71 @@ public sealed class ErpJumpsuitBreastStretchSystem : EntitySystem
             sumR += p.R;
             sumG += p.G;
             sumB += p.B;
+            sumA += p.A;
+            if (p.A < SolidClothAlpha)
+                opaque = false;
             count++;
         }
 
         if (count == 0)
             return Darken(fill, 0.72f);
 
+        return AverageCloth(sumR, sumG, sumB, sumA, count, opaque);
+    }
+
+    private static bool TryAverageFill(
+        Span<Rgba32> original,
+        int origW,
+        int ox,
+        int oy,
+        int tile,
+        int y0,
+        int y1Exclusive,
+        byte minAlpha,
+        bool skipOutline,
+        out Rgba32 color)
+    {
+        var sumR = 0;
+        var sumG = 0;
+        var sumB = 0;
+        var sumA = 0;
+        var count = 0;
+        var yStart = Math.Max(oy, y0);
+        var yEnd = Math.Min(oy + tile, y1Exclusive);
+
+        for (var y = yStart; y < yEnd; y++)
+        for (var x = ox; x < ox + tile; x++)
+        {
+            var p = original[y * origW + x];
+            if (p.A < minAlpha)
+                continue;
+            if (skipOutline && IsOriginalOutlinePixel(original, origW, ox, oy, tile, x, y))
+                continue;
+
+            sumR += p.R;
+            sumG += p.G;
+            sumB += p.B;
+            sumA += p.A;
+            count++;
+        }
+
+        if (count == 0)
+        {
+            color = default;
+            return false;
+        }
+
+        color = AverageCloth(sumR, sumG, sumB, sumA, count, opaque: minAlpha >= SolidClothAlpha);
+        return true;
+    }
+
+    private static Rgba32 AverageCloth(int sumR, int sumG, int sumB, int sumA, int count, bool opaque)
+    {
         return new Rgba32(
             (byte) (sumR / count),
             (byte) (sumG / count),
             (byte) (sumB / count),
-            255);
+            opaque ? (byte) 255 : (byte) (sumA / count));
     }
 
     private static float Luminance(Rgba32 p) => 0.299f * p.R + 0.587f * p.G + 0.114f * p.B;
@@ -1453,7 +1452,7 @@ public sealed class ErpJumpsuitBreastStretchSystem : EntitySystem
             (byte) (c.R * factor),
             (byte) (c.G * factor),
             (byte) (c.B * factor),
-            255);
+            c.A);
     }
 
     private static ResPath NormalizeTexturePath(string path)
