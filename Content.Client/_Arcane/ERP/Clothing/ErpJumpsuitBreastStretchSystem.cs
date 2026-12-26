@@ -82,7 +82,12 @@ public sealed class ErpJumpsuitBreastStretchSystem : EntitySystem
     public void Clear(EntityUid uid)
     {
         if (TryComp<SpriteComponent>(uid, out var sprite))
+        {
+            if (TryComp<ErpJumpsuitStretchComponent>(uid, out var stretch))
+                RestoreSourceLayer(uid, sprite, stretch);
+
             RemoveMappedLayer(uid, sprite, ErpJumpsuitStretchComponent.BounceLayerKey);
+        }
 
         if (HasComp<ErpJumpsuitStretchComponent>(uid))
             RemComp<ErpJumpsuitStretchComponent>(uid);
@@ -99,8 +104,7 @@ public sealed class ErpJumpsuitBreastStretchSystem : EntitySystem
             return;
         }
 
-        if (!slots.VisualLayerKeys.TryGetValue(ErpJumpsuitDisplacement.Slot, out var layerKeys) ||
-            layerKeys.Count == 0)
+        if (!TryGetStretchSlot(slots, out var slot, out var layerKeys))
         {
             Clear(uid);
             return;
@@ -158,18 +162,28 @@ public sealed class ErpJumpsuitBreastStretchSystem : EntitySystem
         var species = humanoid?.Species.Id ?? "Human";
         var sex = humanoid?.Sex ?? Sex.Female;
         var breastRsi = ResolveBreastRsi(species);
-        var cacheKey = (rsiPath, state, breastRsi, breastSize, species, sex, StretchGenVersion);
+        var breastOnly = slot == ErpJumpsuitDisplacement.UndershirtSlot;
+        var cacheKey = (rsiPath, state, breastRsi, breastSize, species, sex, StretchGenVersion + (breastOnly ? 1000 : 0));
         if (!_rsiCache.TryGetValue(cacheKey, out var generatedPath))
         {
-            if (!TryBuildGeneratedRsi(rsiPath, state, breastRsi, breastSize, species, sex, out generatedPath))
+            if (!TryBuildGeneratedRsi(rsiPath, state, breastRsi, breastSize, species, sex, breastOnly, out generatedPath))
                 return;
 
             _rsiCache[cacheKey] = generatedPath;
         }
 
+        if (TryComp<ErpJumpsuitStretchComponent>(uid, out var previous) &&
+            previous.LayerKeys.Count > 0 &&
+            previous.LayerKeys[0] != primaryKey)
+        {
+            RestoreSourceLayer(uid, sprite, previous);
+            RemoveMappedLayer(uid, sprite, ErpJumpsuitStretchComponent.BounceLayerKey);
+        }
+
         var stretch = EnsureComp<ErpJumpsuitStretchComponent>(uid);
         var sameSheet = stretch.GeneratedRsiPath == generatedPath;
         stretch.BreastSize = breastSize;
+        stretch.SourceSlot = slot;
         stretch.SourceRsiPath = rsiPath;
         stretch.SourceState = state;
         stretch.GeneratedRsiPath = generatedPath;
@@ -256,11 +270,59 @@ public sealed class ErpJumpsuitBreastStretchSystem : EntitySystem
         if (_sprite.LayerMapTryGet((uid, sprite), displacementKey, out _, false))
             _sprite.RemoveLayer((uid, sprite), displacementKey, false);
 
-        if (slots.VisualLayerKeys.TryGetValue(ErpJumpsuitDisplacement.Slot, out var layerKeys))
+        var slot = GetStretchSlot(uid);
+        if (slots.VisualLayerKeys.TryGetValue(slot, out var layerKeys))
             layerKeys.Remove(displacementKey);
 
         if (_sprite.LayerMapTryGet((uid, sprite), primaryKey, out var primaryIdx, false))
             sprite.LayerSetShader(primaryIdx, null, null);
+    }
+
+    private static bool TryGetStretchSlot(
+        InventorySlotsComponent slots,
+        out string slot,
+        out HashSet<string> layerKeys)
+    {
+        if (slots.VisualLayerKeys.TryGetValue(ErpJumpsuitDisplacement.Slot, out layerKeys!) &&
+            layerKeys.Count > 0)
+        {
+            slot = ErpJumpsuitDisplacement.Slot;
+            return true;
+        }
+
+        if (slots.VisualLayerKeys.TryGetValue(ErpJumpsuitDisplacement.UndershirtSlot, out layerKeys!) &&
+            layerKeys.Count > 0)
+        {
+            slot = ErpJumpsuitDisplacement.UndershirtSlot;
+            return true;
+        }
+
+        slot = ErpJumpsuitDisplacement.Slot;
+        layerKeys = null!;
+        return false;
+    }
+
+    private string GetStretchSlot(EntityUid uid)
+    {
+        if (TryComp<ErpJumpsuitStretchComponent>(uid, out var stretch) &&
+            !string.IsNullOrEmpty(stretch.SourceSlot))
+            return stretch.SourceSlot;
+
+        return ErpJumpsuitDisplacement.Slot;
+    }
+
+    private void RestoreSourceLayer(EntityUid uid, SpriteComponent sprite, ErpJumpsuitStretchComponent stretch)
+    {
+        if (stretch.LayerKeys.Count == 0 ||
+            string.IsNullOrEmpty(stretch.SourceRsiPath) ||
+            string.IsNullOrEmpty(stretch.SourceState))
+            return;
+
+        var key = stretch.LayerKeys[0];
+        if (!_sprite.LayerMapTryGet((uid, sprite), key, out var idx, false))
+            return;
+
+        _sprite.LayerSetRsi((uid, sprite), idx, new ResPath(stretch.SourceRsiPath), stretch.SourceState);
     }
 
     private void RemoveMappedLayer(EntityUid uid, SpriteComponent sprite, string layerKey)
@@ -302,6 +364,7 @@ public sealed class ErpJumpsuitBreastStretchSystem : EntitySystem
         int size,
         string species,
         Sex sex,
+        bool breastOnly,
         out ResPath generatedRsiPath)
     {
         generatedRsiPath = default;
@@ -323,7 +386,11 @@ public sealed class ErpJumpsuitBreastStretchSystem : EntitySystem
         if (clothingSource.Width < 32 || clothingSource.Height < 32 || breast.Width < 32 || breast.Height < 32)
             return false;
 
-        using var bodySilhouette = BuildBodySilhouette(clothingSource.Width, clothingSource.Height, species, sex);
+        // Undershirts and bras cover the chest only. Expanding them over arms and
+        // legs would paint underwear onto the rest of the body.
+        using var bodySilhouette = breastOnly
+            ? breast.Clone()
+            : BuildBodySilhouette(clothingSource.Width, clothingSource.Height, species, sex);
 
         using var bodyClothing = clothingSource.Clone();
         ExpandClothingOverSilhouette(bodyClothing, bodySilhouette, breast: null);
@@ -339,7 +406,7 @@ public sealed class ErpJumpsuitBreastStretchSystem : EntitySystem
         ClearWhereMasked(bodyClothing, breast);
         FillClearedWithBodyCloth(bodyClothing, clothingSource, bodySilhouette, breast);
 
-        var id = HashCode.Combine(rsiPath, state, breastRsiPath, size, species, sex, StretchGenVersion).ToString("x8");
+        var id = HashCode.Combine(rsiPath, state, breastRsiPath, size, species, sex, StretchGenVersion, breastOnly).ToString("x8");
         var folderRel = new ResPath($"Textures/_Arcane/ERP/Generated/jumpsuit-stretch/{id}.rsi");
         var metaRel = folderRel / "meta.json";
         var bodyPngRel = folderRel / $"{BodyStateName}.png";

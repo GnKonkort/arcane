@@ -10,6 +10,7 @@ namespace Content.Shared._Arcane.ERP.Clothing;
 public static class ErpJumpsuitDisplacement
 {
     public const string Slot = "jumpsuit";
+    public const string UndershirtSlot = "undershirt";
 
     public static bool TryGetBreastSize(ErpOrganVisualsComponent? visuals, out int size)
     {

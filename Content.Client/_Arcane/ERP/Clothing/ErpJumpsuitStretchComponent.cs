@@ -18,6 +18,7 @@ public sealed partial class ErpJumpsuitStretchComponent : Component
     public string? BounceLayerKeyActive;
 
     public int BreastSize;
+    public string? SourceSlot;
     public string? SourceRsiPath;
     public string? SourceState;
 

@@ -27,6 +27,7 @@ namespace Content.Client.Clothing;
 public sealed class ClientClothingSystem : ClothingSystem
 {
     public const string Jumpsuit = "jumpsuit";
+    public const string Undershirt = "undershirt";
 
     /// <summary>
     /// This is a shitty hotfix written by me (Paul) to save me from renaming all files.
@@ -85,10 +86,10 @@ public sealed class ClientClothingSystem : ClothingSystem
         if (!TryComp<InventoryComponent>(ent, out var inventory))
             return;
 
-        if (!_inventorySystem.TryGetSlotEntity(ent.Owner, Jumpsuit, out var item, inventory))
-            return;
-
-        RenderEquipment(ent.Owner, item.Value, Jumpsuit, inventory);
+        if (_inventorySystem.TryGetSlotEntity(ent.Owner, Jumpsuit, out var jumpsuit, inventory))
+            RenderEquipment(ent.Owner, jumpsuit.Value, Jumpsuit, inventory);
+        else if (_inventorySystem.TryGetSlotEntity(ent.Owner, Undershirt, out var undershirt, inventory))
+            RenderEquipment(ent.Owner, undershirt.Value, Undershirt, inventory);
     }
 
     private void OnAppearanceUpdate(EntityUid uid, InventoryComponent component, ref AppearanceChangeEvent args)
@@ -235,8 +236,12 @@ public sealed class ClientClothingSystem : ClothingSystem
         revealedLayers.Clear();
 
         // Arcane: stretch adds a non-slot layer that must not orphan after unequip.
-        if (args.Slot == Jumpsuit)
+        // Removing the jumpsuit can leave an undershirt that still has to cover the breasts.
+        if (args.Slot == Jumpsuit || args.Slot == Undershirt)
+        {
             _jumpsuitStretch.Clear(entity);
+            _jumpsuitStretch.TryApply(entity);
+        }
     }
 
     public void InitClothing(EntityUid uid, InventoryComponent component)
@@ -388,7 +393,7 @@ public sealed class ClientClothingSystem : ClothingSystem
 
             // Arcane: breast pixel-stretch already reshapes the jumpsuit; female displacement
             // still warps UVs and punches ~1px holes over the breast silhouette — skip it.
-            var skipDisplacementForBreastStretch = slot == Jumpsuit
+            var skipDisplacementForBreastStretch = (slot == Jumpsuit || slot == Undershirt)
                 && TryComp<ErpOrganVisualsComponent>(equipee, out var erpVisuals)
                 && ErpJumpsuitDisplacement.TryGetBreastSize(erpVisuals, out _);
 
@@ -408,8 +413,8 @@ public sealed class ClientClothingSystem : ClothingSystem
 
         RaiseLocalEvent(equipment, new EquipmentVisualsUpdatedEvent(equipee, slot, revealedLayers), true);
 
-        // Arcane: expand jumpsuit silhouette so breast contours stay under cloth pixels.
-        if (slot == Jumpsuit)
+        // Arcane: expand jumpsuit or undershirt so breast contours stay under cloth pixels.
+        if (slot == Jumpsuit || slot == Undershirt)
             _jumpsuitStretch.TryApply(equipee);
     }
 }
