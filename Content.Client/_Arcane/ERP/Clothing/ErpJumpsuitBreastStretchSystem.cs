@@ -50,6 +50,7 @@ public sealed class ErpJumpsuitBreastStretchSystem : EntitySystem
     [Dependency] private readonly IResourceManager _resources = default!;
     [Dependency] private readonly IPrototypeManager _proto = default!;
     [Dependency] private readonly SpriteSystem _sprite = default!;
+    [Dependency] private readonly InventorySystem _inventory = default!;
 
     private readonly MemoryContentRoot _memoryRoot = new();
     private bool _rootMounted;
@@ -104,7 +105,7 @@ public sealed class ErpJumpsuitBreastStretchSystem : EntitySystem
             return;
         }
 
-        if (!TryGetStretchSlot(slots, out var slot, out var layerKeys))
+        if (!TryGetStretchSlot(uid, slots, out var slot, out var layerKeys))
         {
             Clear(uid);
             return;
@@ -278,12 +279,16 @@ public sealed class ErpJumpsuitBreastStretchSystem : EntitySystem
             sprite.LayerSetShader(primaryIdx, null, null);
     }
 
-    private static bool TryGetStretchSlot(
+    private bool TryGetStretchSlot(
+        EntityUid uid,
         InventorySlotsComponent slots,
         out string slot,
         out HashSet<string> layerKeys)
     {
-        if (slots.VisualLayerKeys.TryGetValue(ErpJumpsuitDisplacement.Slot, out layerKeys!) &&
+        // Folded uniforms only cover the waist and legs. Stretching that cloth
+        // would paint suit pixels back onto the bare chest.
+        if (!IsJumpsuitPulledToWaist(uid) &&
+            slots.VisualLayerKeys.TryGetValue(ErpJumpsuitDisplacement.Slot, out layerKeys!) &&
             layerKeys.Count > 0)
         {
             slot = ErpJumpsuitDisplacement.Slot;
@@ -300,6 +305,12 @@ public sealed class ErpJumpsuitBreastStretchSystem : EntitySystem
         slot = ErpJumpsuitDisplacement.Slot;
         layerKeys = null!;
         return false;
+    }
+
+    private bool IsJumpsuitPulledToWaist(EntityUid uid)
+    {
+        return _inventory.TryGetSlotEntity(uid, ErpJumpsuitDisplacement.Slot, out var item) &&
+               ErpJumpsuitDisplacement.IsPulledToWaist(item.Value, EntityManager);
     }
 
     private string GetStretchSlot(EntityUid uid)
@@ -320,6 +331,15 @@ public sealed class ErpJumpsuitBreastStretchSystem : EntitySystem
 
         var key = stretch.LayerKeys[0];
         if (!_sprite.LayerMapTryGet((uid, sprite), key, out var idx, false))
+            return;
+
+        // Folding already replaced the generated sheet with the waist-down sprite.
+        // Putting the unfolded source back would cover the chest again.
+        var layer = sprite[idx];
+        var generated = layer.ActualRsi == null ||
+                        layer.ActualRsi.Path.ToString().Contains("jumpsuit-stretch", StringComparison.OrdinalIgnoreCase) ||
+                        layer.RsiState.Name == BodyStateName;
+        if (!generated)
             return;
 
         _sprite.LayerSetRsi((uid, sprite), idx, new ResPath(stretch.SourceRsiPath), stretch.SourceState);
