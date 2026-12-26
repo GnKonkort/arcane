@@ -214,6 +214,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         <humanoid:MarkingPicker Name="Markings" IgnoreCategories="Hair,FacialHair" />
                     </ScrollContainer>
                 </BoxContainer>
+                <!-- Arcane: ERP organ visuals -->
+                <BoxContainer Name="ErpTab" Orientation="Vertical" Margin="10" />
             </TabContainer>
         </BoxContainer>
         <!-- Arcane-Edit-Start -->

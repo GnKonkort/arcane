@@ -19,6 +19,8 @@
     species: Synth
     hideLayersOnEquip:
     - Hair
+    - ErpChest
+    - ErpGroin
   - type: Hunger
     baseDecayRate: 0.02
   - type: Thirst

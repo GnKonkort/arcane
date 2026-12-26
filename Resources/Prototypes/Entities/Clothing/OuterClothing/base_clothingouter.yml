@@ -253,6 +253,8 @@
     - Hardsuit
     - WhitelistChameleon
     - PlasmamanSafe # EE Plasmeme Change
+  - type: ErpBreastBounceModifier
+    multiplier: 0
   - type: ProtectedFromStepTriggers
     slots: WITHOUT_POCKET
   - type: DamageOnInteractProtection

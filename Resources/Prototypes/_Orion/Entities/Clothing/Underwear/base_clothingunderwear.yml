@@ -61,3 +61,7 @@
   - type: Armor
     coverage:
     - Groin
+  # Arcane: hide groin organs under underwear
+  - type: HideLayerClothing
+    layers:
+      ErpGroin: UNDERWEAR

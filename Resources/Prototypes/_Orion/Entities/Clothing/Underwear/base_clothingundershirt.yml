@@ -59,6 +59,10 @@
   - type: Armor
     coverage:
     - Chest
+  # Arcane: hide breasts under undershirt
+  - type: HideLayerClothing
+    layers:
+      ErpChest: UNDERSHIRT
 
 - type: entity
   abstract: true

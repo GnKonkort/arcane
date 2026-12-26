@@ -546,6 +546,12 @@
   id: Enzyme # Storage whitelist: ClothingBeltChef. ItemMapper: ClothingBeltChef
 
 - type: Tag
+  id: ErpBreastBounceDampen
+
+- type: Tag
+  id: ErpBreastBounceDisable
+
+- type: Tag
   id: ExCable # Placement blacklist on CableDetStack. Placement whitelist on WiredDetonator
 
 ## F ##

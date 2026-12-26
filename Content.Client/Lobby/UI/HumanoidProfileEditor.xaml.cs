@@ -45,6 +45,8 @@ using Content.Goobstation.Common.CCVar; // Goob Station - Barks
 using Content.Goobstation.Common.Barks; // Goob Station - Barks
 using Content.Shared._Orion.RichText;
 using Content.Client._Arcane.DirectionalLayering;
+using Content.Client._Arcane.ERP.OrgansAppearance;
+using Content.Client._Arcane.ERP.UI;
 using Content.Client._Arcane.Humanoid;
 using Content.Client._Arcane.TTS;
 using Content.Client._Arcane.StyleSheets; // Arcane
@@ -108,6 +110,9 @@ namespace Content.Client.Lobby.UI
         /// Entity used for the profile editor preview
         /// </summary>
         public EntityUid PreviewDummy;
+
+        private ErpOrganSection? _erpOrganSection;
+        private bool _erpPenisArousedPreview;
 
         /// <summary>
         /// Temporary override of their selected job, used to preview roles.
@@ -626,6 +631,10 @@ namespace Content.Client.Lobby.UI
             // Arcane-End
 
             #endregion Markings
+
+            // Arcane: ERP organ visuals tab
+            InitErpOrganSection();
+            TabContainer.SetTabTitle(ErpTab, Loc.GetString("humanoid-profile-editor-erp-tab"));
 
             RefreshFlavorText();
 
@@ -1331,6 +1340,8 @@ namespace Content.Client.Lobby.UI
             _flavorText?.TargetPreview.SetEntity(PreviewDummy);
             // Orion-End
 
+            RefreshErpOrganPreview();
+
             // Check and set the dirty flag to enable the save/reset buttons as appropriate.
             SetDirty();
         }
@@ -1374,6 +1385,7 @@ namespace Content.Client.Lobby.UI
             UpdateHairGradientControls(); // Arcane
             UpdateCMarkingsHair();
             UpdateCMarkingsFacialHair();
+            UpdateErpOrganSection();
             UpdateHeightWidthSliders(); // Goobstation: port EE height/width sliders
             UpdateWeight(); // Goobstation: port EE height/width sliders
 
@@ -1401,9 +1413,59 @@ namespace Content.Client.Lobby.UI
                 return;
 
             _entManager.System<HumanoidAppearanceSystem>().LoadProfile(PreviewDummy, Profile);
+            RefreshErpOrganPreview();
 
             // Check and set the dirty flag to enable the save/reset buttons as appropriate.
             SetDirty();
+        }
+
+        private void InitErpOrganSection()
+        {
+            if (_erpOrganSection != null)
+                return;
+
+            _erpOrganSection = new ErpOrganSection();
+            var erpScroll = new ScrollContainer
+            {
+                VerticalExpand = true,
+                HScrollEnabled = false,
+            };
+            erpScroll.AddChild(_erpOrganSection);
+            ErpTab.AddChild(erpScroll);
+
+            _erpOrganSection.OnPreferencesChanged += prefs =>
+            {
+                if (Profile == null)
+                    return;
+
+                Profile = Profile.WithErpOrgans(prefs);
+                RefreshErpOrganPreview();
+                SetDirty();
+            };
+
+            _erpOrganSection.OnPenisArousedPreviewChanged += aroused =>
+            {
+                _erpPenisArousedPreview = aroused;
+                RefreshErpOrganPreview();
+            };
+        }
+
+        private void UpdateErpOrganSection()
+        {
+            if (_erpOrganSection == null || Profile == null)
+                return;
+
+            _erpOrganSection.Update(Profile.Species, Profile.Sex, Profile.ErpOrgans);
+            _erpOrganSection.SetPenisArousedPreview(_erpPenisArousedPreview);
+        }
+
+        private void RefreshErpOrganPreview()
+        {
+            if (Profile == null || !_entManager.EntityExists(PreviewDummy))
+                return;
+
+            var phase = _erpPenisArousedPreview ? ArousalPhase.Aroused : ArousalPhase.Calm;
+            _entManager.System<ErpOrganVisualsSystem>().RefreshPreview(PreviewDummy, Profile.ErpOrgans, phase);
         }
 
         private void OnSpeciesInfoButtonPressed(BaseButton.ButtonEventArgs args)
@@ -1939,6 +2001,7 @@ namespace Content.Client.Lobby.UI
             RefreshJobs(); // Job names are localized by gender; update after sex changes.
             Markings.SetSex(newSex);
             UpdateTTSVoicesControls(); // Arcane
+            UpdateErpOrganSection();
             ReloadPreview();
         }
 
@@ -1972,6 +2035,7 @@ namespace Content.Client.Lobby.UI
             RefreshLoadouts();
             UpdateSexControls(); // update sex for new species
             UpdateSpeciesGuidebookIcon();
+            UpdateErpOrganSection();
             ReloadPreview();
             UpdateBarkVoice(); // Goob Station - Barks
             // begin Goobstation: port EE height/width sliders

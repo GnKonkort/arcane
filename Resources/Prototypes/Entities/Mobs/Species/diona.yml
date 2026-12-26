@@ -13,6 +13,17 @@
     - kudzu
   - type: HumanoidAppearance
     species: Diona
+  # Arcane
+  - type: EroticOrgans
+    groinMale:
+    - proto: OrganPenisDiona
+      slot: penis
+    groinFemale:
+    - proto: OrganVagina
+      slot: vagina
+    chestFemale:
+    - proto: OrganBreastsHuman
+      slot: breasts
   - type: Hunger
     baseDecayRate: 0.0125
   - type: Thirst

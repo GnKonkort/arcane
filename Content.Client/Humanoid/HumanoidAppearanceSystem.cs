@@ -269,6 +269,9 @@ public sealed class HumanoidAppearanceSystem : SharedHumanoidAppearanceSystem
         humanoid.EarsAboveHair = profile.Appearance.EarsAboveHair; // Arcane
 
         UpdateSprite((uid, humanoid, Comp<SpriteComponent>(uid)));
+
+        // Arcane: notify ERP organ visuals / lobby preview after profile application.
+        RaiseLocalEvent(uid, new Content.Shared._Arcane.ERP.HumanoidProfileLoadedEvent(profile));
     }
 
     private void ApplyMarkingSet(Entity<HumanoidAppearanceComponent, SpriteComponent> entity)

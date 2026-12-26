@@ -40,6 +40,17 @@
       Female: UnisexVox
       Unsexed: UnisexVox
       Futanari: UnisexVox # Arcane
+  # Arcane
+  - type: EroticOrgans
+    groinMale:
+    - proto: OrganPenisVox
+      slot: penis
+    groinFemale:
+    - proto: OrganVagina
+      slot: vagina
+    chestFemale:
+    - proto: OrganBreastsHuman
+      slot: breasts
   - type: Butcherable
     butcheringType: Spike
     spawned:

@@ -17,6 +17,8 @@
     hideLayersOnEquip:
     - HeadSide
     - Hair
+    - ErpChest
+    - ErpGroin
   - type: Hunger
   - type: Thirst
   - type: Icon
@@ -111,6 +113,8 @@
     hideLayersOnEquip:
     - HeadSide
     - Hair
+    - ErpChest
+    - ErpGroin
   - type: Inventory
     speciesId: demon
     femaleDisplacements:

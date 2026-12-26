@@ -141,6 +141,19 @@ public sealed partial class DirectionalLayeringSystem : EntitySystem
     {
         if (TryComp(uid, out SpriteComponent? sprite))
             Reapply((uid, component, sprite));
+
+        // Arcane: organ overlays are redrawn after the humanoid sprite rebuild.
+        EntityManager.System<Content.Client._Arcane.ERP.OrgansAppearance.ErpOrganVisualsSystem>()
+            .RefreshAfterHumanoidUpdate(uid, component);
+    }
+
+    public void ReapplyAfterOrganLayers(EntityUid uid)
+    {
+        if (TryComp(uid, out HumanoidAppearanceComponent? humanoid) &&
+            TryComp(uid, out SpriteComponent? sprite))
+        {
+            Reapply((uid, humanoid, sprite));
+        }
     }
 
     private void OnEquipmentVisualsUpdated(EquipmentVisualsUpdatedEvent args)

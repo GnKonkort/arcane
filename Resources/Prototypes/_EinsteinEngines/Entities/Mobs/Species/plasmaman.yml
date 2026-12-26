@@ -126,6 +126,8 @@
     hideLayersOnEquip:
     - Hair
     - Snout
+    - ErpChest
+    - ErpGroin
   - type: TypingIndicator
     proto: plasmaman
   - type: LanguageKnowledge

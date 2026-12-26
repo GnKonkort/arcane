@@ -39,6 +39,8 @@
     # Goob end
   - type: ExplosionResistance
     damageCoefficient: 0.90
+  - type: ErpBreastBounceModifier
+    multiplier: 0
   - type: ModifyDelayedKnockdown # Goobstation
     delayDelta: 2
     knockdownTimeDelta: -2
@@ -469,6 +471,8 @@
     # Goob  end
   - type: ExplosionResistance
     damageCoefficient: 0.9
+  - type: ErpBreastBounceModifier
+    multiplier: 0
   - type: GroupExamine
   - type: ModifyDelayedKnockdown # Goobstation
     delayDelta: 2.5

@@ -25,6 +25,8 @@
     hideLayersOnEquip:
     - Hair
     - Snout
+    - ErpChest
+    - ErpGroin
   - type: Bloodstream
     bloodReferenceSolution:
       reagents:

@@ -47,6 +47,8 @@ namespace Content.Shared.Humanoid
 
         Tracheas, // Arcane edit
         BodyOverlay, // Arcane
+        ErpGroin, // Arcane: covered by underwear/pants/jumpsuit
+        ErpChest, // Arcane: covered by undershirt/shirt/jumpsuit
     }
 }
 

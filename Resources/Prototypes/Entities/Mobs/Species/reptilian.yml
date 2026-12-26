@@ -19,6 +19,8 @@
     - Snout
 #    - HeadTop # WWDP - Because visible horns its cool
     - HeadSide
+    - ErpChest
+    - ErpGroin
     undergarmentBottom: UndergarmentBottomBoxersReptilian
   - type: Hunger
   - type: Puller
@@ -36,6 +38,17 @@
     - id: FoodMeatLizard
       amount: 5
   - type: LizardAccent
+  # Arcane
+  - type: EroticOrgans
+    groinMale:
+    - proto: OrganPenisReptilian
+      slot: penis
+    groinFemale:
+    - proto: OrganVagina
+      slot: vagina
+    chestFemale:
+    - proto: OrganBreastsHuman
+      slot: breasts
   - type: Speech
     speechSounds: Lizard
     speechVerb: Reptilian
@@ -160,6 +173,8 @@
     - Snout
 #    - HeadTop # WWDP - Because visible horns its cool
     - HeadSide
+    - ErpChest
+    - ErpGroin
     undergarmentBottom: UndergarmentBottomBoxersReptilian
   - type: Inventory
     speciesId: reptilian

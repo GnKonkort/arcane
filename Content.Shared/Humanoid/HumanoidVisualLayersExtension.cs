@@ -76,10 +76,12 @@ namespace Content.Shared.Humanoid
                     yield return HumanoidVisualLayers.Tail;
                     yield return HumanoidVisualLayers.Tracheas; // Arcane
                     yield return HumanoidVisualLayers.BodyOverlay; // Arcane
+                    yield return HumanoidVisualLayers.ErpChest; // Arcane
                 // Shitmed Change Start
                     yield return HumanoidVisualLayers.Groin;
                     break;
                 case HumanoidVisualLayers.Groin:
+                    yield return HumanoidVisualLayers.ErpGroin; // Arcane
                     yield return HumanoidVisualLayers.Groin;
                     yield return HumanoidVisualLayers.Tail;
                     yield return HumanoidVisualLayers.TailBehind;

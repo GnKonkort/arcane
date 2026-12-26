@@ -72,6 +72,7 @@ using Content.Shared.Players.PlayTimeTracking;
 using Content.Shared.Roles;
 using Content.Goobstation.Common.Barks; // Goob Station - Barks
 using Content.Shared._Arcane.ERP; // Arcane-edit
+using Content.Shared._Arcane.ERP.Preferences;
 using Content.Shared.Traits;
 using Robust.Shared.Collections;
 using Robust.Shared.Configuration;
@@ -188,6 +189,12 @@ namespace Content.Shared.Preferences
         // Arcane-End
 
         /// <summary>
+        /// Arcane: ERP organ appearance preferences (breasts / genitals visuals).
+        /// </summary>
+        [DataField]
+        public ErpOrganPreferences ErpOrgans { get; private set; } = ErpOrganPreferences.Default();
+
+        /// <summary>
         /// Associated <see cref="SpeciesPrototype"/> for this profile.
         /// </summary>
         [DataField]
@@ -298,7 +305,8 @@ namespace Content.Shared.Preferences
             HashSet<ProtoId<TraitPrototype>> traitPreferences,
             Dictionary<string, RoleLoadout> loadouts,
             ProtoId<BarkPrototype> barkVoice, // Goob Station - Barks
-            ErpPreference erpPreference) // Arcane
+            ErpPreference erpPreference, // Arcane
+            ErpOrganPreferences? erpOrgans = null)
         {
             Name = name;
             FlavorText = flavortext;
@@ -333,6 +341,7 @@ namespace Content.Shared.Preferences
             _loadouts = loadouts;
             BarkVoice = barkVoice; // Goob Station - Barks
             ErpPreference = erpPreference; // Arcane
+            ErpOrgans = erpOrgans?.Clone() ?? ErpOrganPreferences.Default();
 
             var hasHighPrority = false;
             foreach (var (key, value) in _jobPriorities)
@@ -383,7 +392,8 @@ namespace Content.Shared.Preferences
                 new HashSet<ProtoId<TraitPrototype>>(other.TraitPreferences),
                 new Dictionary<string, RoleLoadout>(other.Loadouts),
                 other.BarkVoice, // Goob Station - Barks
-                other.ErpPreference) // arcane
+                other.ErpPreference, // arcane
+                other.ErpOrgans)
         { }
 
         /// <summary>
@@ -565,6 +575,11 @@ namespace Content.Shared.Preferences
             return new(this) { NsfwTagsFlavorText = nsfwTagsFlavorText };
         }
         // Orion-End
+
+        public HumanoidCharacterProfile WithErpOrgans(ErpOrganPreferences erpOrgans)
+        {
+            return new(this) { ErpOrgans = erpOrgans.Clone() };
+        }
 
         public HumanoidCharacterProfile WithAge(int age)
         {
@@ -846,6 +861,7 @@ namespace Content.Shared.Preferences
             if (NsfwTagsFlavorText != other.NsfwTagsFlavorText) return false;
             // Orion-End
             if (ErpPreference != other.ErpPreference) return false; // Arcane-edit
+            if (!ErpOrgans.MemberwiseEquals(other.ErpOrgans)) return false;
             return Appearance.MemberwiseEquals(other.Appearance);
         }
 
@@ -1216,6 +1232,7 @@ namespace Content.Shared.Preferences
             Appearance = appearance;
             SpawnPriority = spawnPriority;
             ErpPreference = erpPreference; // Arcane-edit
+            ErpOrgans = ErpOrganPreferencesNormalizer.Normalize(ErpOrgans);
 
             _jobPriorities.Clear();
 

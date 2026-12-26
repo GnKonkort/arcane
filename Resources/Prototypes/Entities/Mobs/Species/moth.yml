@@ -11,6 +11,8 @@
     species: Moth
     hideLayersOnEquip:
     - HeadTop
+    - ErpChest
+    - ErpGroin
   - type: Hunger
   - type: Thirst
   - type: Icon

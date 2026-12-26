@@ -2,8 +2,11 @@
 
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
+using Content.Client._Arcane.ERP.Clothing;
 using Content.Client.DisplacementMap;
 using Content.Client.Inventory;
+using Content.Shared._Arcane.ERP.Clothing;
+using Content.Shared._Arcane.ERP.OrgansAppearance;
 using Content.Goobstation.Common.Clothing;
 using Content.Shared.Clothing;
 using Content.Shared.Clothing.Components;
@@ -61,6 +64,7 @@ public sealed class ClientClothingSystem : ClothingSystem
     [Dependency] private readonly InventorySystem _inventorySystem = default!;
     [Dependency] private readonly DisplacementMapSystem _displacement = default!;
     [Dependency] private readonly SpriteSystem _sprite = default!;
+    [Dependency] private readonly ErpJumpsuitBreastStretchSystem _jumpsuitStretch = default!;
 
     public override void Initialize()
     {
@@ -72,6 +76,19 @@ public sealed class ClientClothingSystem : ClothingSystem
         SubscribeLocalEvent<InventoryComponent, VisualsChangedEvent>(OnVisualsChanged);
         SubscribeLocalEvent<SpriteComponent, DidUnequipEvent>(OnDidUnequip);
         SubscribeLocalEvent<InventoryComponent, AppearanceChangeEvent>(OnAppearanceUpdate);
+        // Arcane: refresh jumpsuit stretch when breast size / organ visuals change.
+        SubscribeLocalEvent<ErpOrganVisualsComponent, ErpOrganVisualsUpdatedEvent>(OnErpOrganVisualsUpdated);
+    }
+
+    private void OnErpOrganVisualsUpdated(Entity<ErpOrganVisualsComponent> ent, ref ErpOrganVisualsUpdatedEvent args)
+    {
+        if (!TryComp<InventoryComponent>(ent, out var inventory))
+            return;
+
+        if (!_inventorySystem.TryGetSlotEntity(ent.Owner, Jumpsuit, out var item, inventory))
+            return;
+
+        RenderEquipment(ent.Owner, item.Value, Jumpsuit, inventory);
     }
 
     private void OnAppearanceUpdate(EntityUid uid, InventoryComponent component, ref AppearanceChangeEvent args)
@@ -216,6 +233,10 @@ public sealed class ClientClothingSystem : ClothingSystem
             _sprite.RemoveLayer(entity.AsNullable(), layer);
         }
         revealedLayers.Clear();
+
+        // Arcane: stretch adds a non-slot layer that must not orphan after unequip.
+        if (args.Slot == Jumpsuit)
+            _jumpsuitStretch.Clear(entity);
     }
 
     public void InitClothing(EntityUid uid, InventoryComponent component)
@@ -365,7 +386,13 @@ public sealed class ClientClothingSystem : ClothingSystem
             if (!hiddenEv.Visible) // Goobstation
                 _sprite.LayerSetVisible(layer, false);
 
-            if (displacementData is not null)
+            // Arcane: breast pixel-stretch already reshapes the jumpsuit; female displacement
+            // still warps UVs and punches ~1px holes over the breast silhouette — skip it.
+            var skipDisplacementForBreastStretch = slot == Jumpsuit
+                && TryComp<ErpOrganVisualsComponent>(equipee, out var erpVisuals)
+                && ErpJumpsuitDisplacement.TryGetBreastSize(erpVisuals, out _);
+
+            if (displacementData is not null && !skipDisplacementForBreastStretch)
             {
                 //Checking that the state is not tied to the current race. In this case we don't need to use the displacement maps.
                 if (layerData.State is not null && inventory.SpeciesId is not null && layerData.State.EndsWith(inventory.SpeciesId))
@@ -380,5 +407,9 @@ public sealed class ClientClothingSystem : ClothingSystem
         }
 
         RaiseLocalEvent(equipment, new EquipmentVisualsUpdatedEvent(equipee, slot, revealedLayers), true);
+
+        // Arcane: expand jumpsuit silhouette so breast contours stay under cloth pixels.
+        if (slot == Jumpsuit)
+            _jumpsuitStretch.TryApply(equipee);
     }
 }

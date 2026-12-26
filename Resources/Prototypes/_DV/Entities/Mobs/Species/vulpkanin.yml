@@ -9,6 +9,17 @@
   components:
   - type: HumanoidAppearance
     species: Vulpkanin
+  # Arcane
+  - type: EroticOrgans
+    groinMale:
+    - proto: OrganPenisVulpkanin
+      slot: penis
+    groinFemale:
+    - proto: OrganVagina
+      slot: vagina
+    chestFemale:
+    - proto: OrganBreastsHuman
+      slot: breasts
   - type: Stamina
     baseCritThreshold: 110
   # Arcane-Start

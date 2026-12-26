@@ -618,6 +618,8 @@ public abstract partial class SharedHumanoidAppearanceSystem : EntitySystem //go
         // end Goobstation: port EE height/width sliders
 
         RaiseLocalEvent(uid, new ProfileLoadFinishedEvent()); // Shitmed Change
+        // Arcane: notify ERP organ visuals after profile application.
+        RaiseLocalEvent(uid, new Content.Shared._Arcane.ERP.HumanoidProfileLoadedEvent(profile));
         Dirty(uid, humanoid);
     }
 

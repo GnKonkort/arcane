@@ -272,6 +272,17 @@
   - type: ErpAllowed
   - type: TTS
   - type: DirectionalEmote
+  # Arcane: ERP organ editor definitions (visuals only, no body spawn)
+  - type: EroticOrgans
+    groinMale:
+    - proto: OrganPenisHuman
+      slot: penis
+    groinFemale:
+    - proto: OrganVagina
+      slot: vagina
+    chestFemale:
+    - proto: OrganBreastsHuman
+      slot: breasts
   # Arcane-end
 
 - type: entity
@@ -440,6 +451,17 @@
   - type: Appearance
   - type: HumanoidAppearance
     species: Human
+  # Arcane: lobby dolls inherit this prototype, so the ERP editor preview can read organ definitions.
+  - type: EroticOrgans
+    groinMale:
+    - proto: OrganPenisHuman
+      slot: penis
+    groinFemale:
+    - proto: OrganVagina
+      slot: vagina
+    chestFemale:
+    - proto: OrganBreastsHuman
+      slot: breasts
   - type: Body
     prototype: Human
     requiredLegs: 2

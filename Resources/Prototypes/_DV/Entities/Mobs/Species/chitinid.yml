@@ -9,6 +9,8 @@
     species: Chitinid
     hideLayersOnEquip:
     - HeadTop
+    - ErpChest
+    - ErpGroin
     #undergarmentTop:
     #undergarmentBottom: todo marty bottom needs adjusting
   - type: Hunger
