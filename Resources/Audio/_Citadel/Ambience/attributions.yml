@@ -1,0 +1,4 @@
+- files: ["shower.ogg"]
+  license: "Custom"
+  copyright: "Loop cut from 1s to 20s of a shower recording supplied for Citadel."
+  source: "shower.mp3"

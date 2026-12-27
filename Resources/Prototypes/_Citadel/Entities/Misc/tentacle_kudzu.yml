@@ -1,0 +1,58 @@
+- type: entity
+  id: TentacleKudzu
+  name: tentacle kudzu
+  parent: Kudzu
+  description: A spreading mass of hungry tentacles. Standing on them is slow and tiring. Lying on them is worse.
+  components:
+  - type: Sprite
+    sprite: _Citadel/Objects/Misc/tentacle_kudzu.rsi
+    state: kudzu_11
+    drawdepth: Overdoors
+  - type: Damageable
+    damageModifierSet: TentacleKudzu
+  - type: Destructible
+    thresholds:
+    - trigger:
+        !type:DamageTrigger
+        damage: 20
+      behaviors:
+      - !type:DoActsBehavior
+        acts: [ "Destruction" ]
+  - type: TemperatureDamage
+    heatDamage:
+      types:
+        Heat: 8
+    coldDamage: {}
+    coldDamageThreshold: 0
+  - type: SpeedModifierContacts
+    walkSpeedModifier: 0.25
+    sprintSpeedModifier: 0.25
+    affectAirborne: true
+  - type: Kudzu
+    growthTickChance: 0.3
+    spreadChance: 0.2
+  - type: TentacleKudzu
+
+- type: entity
+  parent: BaseItem
+  id: TentacleClump
+  name: tentacle clump
+  description: A knot of living tentacles. Pulling it free takes a long time.
+  components:
+  - type: Sprite
+    sprite: _Citadel/ERP/tentacle_clump.rsi
+    state: icon
+  - type: Item
+    size: Tiny
+    sprite: _Citadel/ERP/tentacle_clump.rsi
+  - type: Clothing
+    sprite: _Citadel/ERP/tentacle_clump.rsi
+    slots:
+    - plug
+    - groin
+    equipDelay: 4
+    unequipDelay: 18
+  - type: InventoryEquipDelay
+    equipDelay: 4
+    unequipDelay: 18
+  - type: TentacleClump

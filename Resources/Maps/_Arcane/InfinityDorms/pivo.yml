@@ -2763,6 +2763,7 @@ entities:
       blockedSlotsList:
       - UNDERSHIRT
       - UNDERWEAR
+      - GROIN # модифицированно Citadel
 - proto: Paper
   entities:
   - uid: 370

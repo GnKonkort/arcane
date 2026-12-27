@@ -4,8 +4,10 @@ using Content.Server.Body.Systems;
 using Content.Server.Chat.Systems;
 using Content.Server.Forensics;
 using Content.Shared.Interaction;
+using Content.Server._Citadel.ERP;
 using Content.Shared._Arcane.ERP;
 using Content.Shared.Chat;
+using Content.Goobstation.Maths.FixedPoint;
 using Content.Shared.Chemistry.EntitySystems;
 using Content.Shared.Chemistry.Reagent;
 using Content.Shared.Dataset;
@@ -28,6 +30,7 @@ public sealed class OrgasmSystem : EntitySystem
 {
     [Dependency] private readonly AudioSystem _audio = default!;
     [Dependency] private readonly ArousalSystem _arousal = default!;
+    [Dependency] private readonly BodyCavitySystem _cavity = default!;
     [Dependency] private readonly BloodstreamSystem _bloodstream = default!;
     [Dependency] private readonly ChatSystem _chat = default!;
     [Dependency] private readonly CondomSystem _condom = default!;
@@ -109,6 +112,10 @@ public sealed class OrgasmSystem : EntitySystem
         }
 
         if (sex is Sex.Male or Sex.Futanari && _condom.TryFill(uid))
+            return;
+
+        // модифицированно Citadel: a recent penetration stores the ejaculate. Any remainder is already spilled by the vessel.
+        if (_cavity.TryDepositEjaculation(uid, sex) > FixedPoint2.Zero)
             return;
 
         var xform = Transform(uid);

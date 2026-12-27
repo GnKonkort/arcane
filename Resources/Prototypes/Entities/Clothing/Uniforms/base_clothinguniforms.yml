@@ -86,7 +86,7 @@
   # Orion-Start
   - type: SlotBlock
     blockList: [ UNDERSHIRT, PLUG ]
-    hideList: [ UNDERWEAR ]
+    hideList: [ UNDERWEAR, GROIN ] # Citadel
   # Orion-End
   # Arcane-Start
   - type: Stainable
@@ -114,7 +114,7 @@
   components:
   # Orion-Start
   - type: SlotBlock
-    blockList: [ UNDERSHIRT, UNDERWEAR, PLUG ]
+    blockList: [ UNDERSHIRT, UNDERWEAR, PLUG, GROIN ] # Citadel
   # Orion-End
   - type: SuitSensor
   - type: DeviceNetwork
@@ -140,7 +140,7 @@
   # Orion-Start
   - type: SlotBlock
     blockList: [ UNDERSHIRT, PLUG ]
-    hideList: [ UNDERWEAR ]
+    hideList: [ UNDERWEAR, GROIN ] # Citadel
   # Orion-End
   - type: Tag
     tags:

@@ -1,4 +1,5 @@
 using Content.Shared._Arcane.ERP;
+using Content.Shared._Citadel.ERP;
 using Content.Shared.Chat;
 using Content.Shared.Humanoid;
 using Content.Shared.IdentityManagement;
@@ -182,6 +183,7 @@ public sealed class SharedErpPanelSystem : EntitySystem
 
         ProccessMessages(user, target, interaction);
         ProccessSounds(user, interaction);
+        RaiseInteractionCompleted(user, target, interaction.ID); // модифицированно Citadel
 
         if (interaction.ChanceLickCum > 0f && TryComp<CumOverlayComponent>(target, out var cumComp))
         {
@@ -385,5 +387,91 @@ public sealed class SharedErpPanelSystem : EntitySystem
         }
 
         return passed;
+    }
+
+    /// <summary>
+    /// Runs a panel interaction for a non-human actor, such as tentacle kudzu.
+    /// The actor does not need a panel, arousal, or the interaction's user requirements.
+    /// Target requirements, ERP preference, range, and the incapacitated check still apply.
+    /// Worn tentacle clumps can skip target requirements so the inserted knot still interacts.
+    /// </summary>
+    public bool TryProccessForcedInteraction(EntityUid user, EntityUid target, string interactionId, bool ignoreTargetRequirements = false)
+    {
+        if (!_prototype.TryIndex<PanelInteractionPrototype>(interactionId, out var interaction))
+            return false;
+
+        if (_mobState.IsIncapacitated(target))
+            return false;
+
+        if (!_interaction.InRangeUnobstructed(user, target, interaction.Range))
+            return false;
+
+        if (user != target && interaction.Messages.Count == 0)
+            return false;
+
+        if (!HasComp<ErpPanelOwnerComponent>(target) || !HasComp<ArousalComponent>(target))
+            return false;
+
+        if (IsErpInteraction(interaction) &&
+            TryComp<ErpStatusComponent>(target, out var targetStatus) &&
+            targetStatus.Preference == ErpPreference.No)
+            return false;
+
+        if (!ignoreTargetRequirements && interaction.TargetRequirements != null)
+        {
+            foreach (var requirement in interaction.TargetRequirements)
+            {
+                if (!requirement.IsAvailable(target, EntityManager))
+                    return false;
+            }
+        }
+
+        if (interaction.TargetArouse != 0 && TryComp<ArousalComponent>(target, out var targetArousalComp))
+        {
+            var targetDelta = interaction.TargetArouse * GetArousalMultiplier(target);
+            var currentTargetArousal = _arousal.GetArousal(targetArousalComp);
+
+            if (targetDelta < 0 && Math.Abs(targetDelta) > currentTargetArousal)
+                targetDelta = -currentTargetArousal;
+
+            if (targetDelta > 0)
+                Spawn(HeartsProto, _transform.GetMapCoordinates(target));
+
+            _arousal.AddArousal(target, targetDelta);
+            ProccessMoan(target);
+        }
+
+        ProccessMessages(user, target, interaction);
+        ProccessSounds(user, interaction);
+        RaiseInteractionCompleted(user, target, interaction.ID);
+        return true;
+    }
+
+    private void RaiseInteractionCompleted(EntityUid user, EntityUid target, string interactionId)
+    {
+        var ev = new ErpInteractionCompletedEvent(user, target, interactionId);
+        RaiseLocalEvent(target, ref ev);
+        if (user != target)
+            RaiseLocalEvent(user, ref ev);
+    }
+
+    /// <summary>
+    /// True when the target meets this interaction's target requirements.
+    /// </summary>
+    public bool TargetMeetsRequirements(EntityUid target, string interactionId)
+    {
+        if (!_prototype.TryIndex<PanelInteractionPrototype>(interactionId, out var interaction))
+            return false;
+
+        if (interaction.TargetRequirements == null)
+            return true;
+
+        foreach (var requirement in interaction.TargetRequirements)
+        {
+            if (!requirement.IsAvailable(target, EntityManager))
+                return false;
+        }
+
+        return true;
     }
 }

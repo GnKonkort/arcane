@@ -1,3 +1,4 @@
+# модифицированно Citadel
 - type: panelInteraction
   id: PussyFingering
   category: Pussy
@@ -121,6 +122,7 @@
 - type: panelInteraction
   id: PussyTailFuck
   category: Pussy
+  fillsCavity: Vagina
   userArouse: 5
   targetArouse: 15
   range: 1.5
@@ -148,6 +150,7 @@
 - type: panelInteraction
   id: CockPussyFuck
   category: Pussy
+  fillsCavity: Vagina
   userArouse: 15
   targetArouse: 20
   range: 1.5
@@ -185,6 +188,8 @@
 - type: panelInteraction
   id: CockSelfFuck
   category: Pussy
+  fillsCavity: Vagina
+  receiverIsUser: true
   userArouse: 15
   targetArouse: 10
   range: 1.5
@@ -223,6 +228,7 @@
 - type: panelInteraction
   id: ToyPussy
   category: Pussy
+  fillsCavity: Vagina
   targetArouse: 15
   range: 1.5
   sounds:
@@ -252,6 +258,7 @@
 - type: panelInteraction
   id: ToyPussyFuck
   category: Pussy
+  fillsCavity: Vagina
   userArouse: 5
   targetArouse: 15
   range: 1
@@ -307,6 +314,8 @@
 - type: panelInteraction
   id: PussyToySitting
   category: Pussy
+  fillsCavity: Vagina
+  receiverIsUser: true
   userArouse: 10
   targetArouse: 10
   range: 1
@@ -338,6 +347,7 @@
 - type: panelInteraction
   id: WallPussyFuck
   category: Pussy
+  fillsCavity: Vagina
   userArouse: 10
   targetArouse: 10
   sounds:

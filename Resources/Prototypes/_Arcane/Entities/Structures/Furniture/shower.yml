@@ -1,3 +1,4 @@
+# модифицированно Citadel
 - type: entity
   parent: BaseStructure
   id: Shower
@@ -5,12 +6,12 @@
   description: Pours water onto the floor. Stand under it to wash off.
   components:
   - type: Sprite
-    sprite: _Arcane/Structures/Furniture/shower.rsi
+    sprite: _Citadel/Structures/Furniture/shower.rsi
     drawdepth: WallMountedItems
     layers:
       - state: base
   - type: Icon
-    sprite: _Arcane/Structures/Furniture/shower.rsi
+    sprite: _Citadel/Structures/Furniture/shower.rsi
     state: base
   - type: Fixtures
     fixtures:
@@ -30,7 +31,7 @@
     volume: -4
     range: 7
     sound:
-      path: /Audio/_Arcane/Ambience/shower.ogg
+      path: /Audio/_Citadel/Ambience/shower.ogg
   - type: Shower
     pourAmount: 0.45
     pourInterval: 1
@@ -53,7 +54,7 @@
   components:
   - type: Transform
   - type: Sprite
-    sprite: _Arcane/Structures/Furniture/shower.rsi
+    sprite: _Citadel/Structures/Furniture/shower.rsi
     drawdepth: OverMobs
     layers:
       - state: water
@@ -67,7 +68,7 @@
   - type: Transform
     noRot: true
   - type: Sprite
-    sprite: _Arcane/Structures/Furniture/shower.rsi
+    sprite: _Citadel/Structures/Furniture/shower.rsi
     drawdepth: Effects
     layers:
       - state: steam

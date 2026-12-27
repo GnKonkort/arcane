@@ -1437,6 +1437,7 @@ public sealed class ErpBreastBounceSystem : EntitySystem
     }
 
     /// <summary>
+    /// модифицированно Citadel
     /// CPU copy of the breast frame currently on screen, including bounce warp and the south split.
     /// The caller must not dispose the returned image.
     /// </summary>

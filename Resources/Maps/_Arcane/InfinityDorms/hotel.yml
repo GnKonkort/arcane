@@ -5141,6 +5141,7 @@ entities:
     - type: Inventory
       blockedSlotsList:
       - UNDERWEAR
+      - GROIN # модифицированно Citadel
       - UNDERSHIRT
     - type: ActionsContainer
     - type: Actions
@@ -5192,6 +5193,7 @@ entities:
     - type: Inventory
       hiddenSlotsList:
       - UNDERWEAR
+      - GROIN # модифицированно Citadel
       blockedSlotsList:
       - UNDERSHIRT
     - type: Physics

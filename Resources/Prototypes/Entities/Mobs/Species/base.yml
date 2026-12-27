@@ -31,6 +31,7 @@
     - map: [ "enum.HumanoidVisualLayers.BodyOverlay" ]
     - map: [ "socks" ]
     - map: [ "underwear" ]
+    - map: [ "groin" ] # Citadel
     - map: [ "undershirt" ]
     - map: ["jumpsuit"]
     - map: ["enum.HumanoidVisualLayers.LHand"]
@@ -269,6 +270,7 @@
   - type: MomentumSteering # Goobstation - No steer
   # Arcane-start
   - type: ErpPanelOwner
+  - type: BodyCavity # Citadel
   - type: ErpAllowed
   - type: TTS
   - type: DirectionalEmote
@@ -378,7 +380,7 @@
   # </Goobstation>
   # Arcane-start
   - type: Mood
-  # Arcane: reagents settle on the body and wash off in a shower.
+  # Citadel: reagents settle on the body and wash off in a shower.
   - type: BodyStain
   # Arcane-end
 
@@ -417,6 +419,7 @@
     - map: [ "enum.HumanoidVisualLayers.BodyOverlay" ]
     - map: [ "socks" ]
     - map: [ "underwear" ]
+    - map: [ "groin" ] # Citadel
     - map: [ "undershirt" ]
     - map: ["jumpsuit"]
     - map: ["enum.HumanoidVisualLayers.LHand"]

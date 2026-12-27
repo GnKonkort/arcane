@@ -1,4 +1,5 @@
 using Content.Shared._Arcane.ERP;
+using Content.Shared._Citadel.TentacleKudzu;
 using Content.Shared.Inventory;
 using Robust.Shared.Serialization;
 using Content.Shared._Arcane.Body.Part;
@@ -25,7 +26,7 @@ public sealed partial class ExposedBodyPartRequirement : InvertableErpRequiremen
         var coveringSlots = Part switch
         {
             ErpBodyPartType.Chest => SlotFlags.INNERCLOTHING | SlotFlags.OUTERCLOTHING | SlotFlags.UNDERSHIRT,
-            ErpBodyPartType.Groin => SlotFlags.INNERCLOTHING | SlotFlags.OUTERCLOTHING | SlotFlags.UNDERWEAR,
+            ErpBodyPartType.Groin => SlotFlags.INNERCLOTHING | SlotFlags.OUTERCLOTHING | SlotFlags.UNDERWEAR | SlotFlags.GROIN, // модифицированно Citadel
             ErpBodyPartType.Butt => SlotFlags.INNERCLOTHING | SlotFlags.OUTERCLOTHING | SlotFlags.UNDERWEAR | SlotFlags.PLUG,
 
             _ => SlotFlags.NONE,
@@ -52,6 +53,10 @@ public sealed partial class ExposedBodyPartRequirement : InvertableErpRequiremen
                 continue;
 
             if (entityManager.TryGetComponent<CondomComponent>(item, out var condom) && !condom.Full)
+                continue;
+
+            // An inserted tentacle clump occupies the slot without covering the orifice it sits in.
+            if (entityManager.HasComponent<TentacleClumpComponent>(item))
                 continue;
 
             isExposed = false;

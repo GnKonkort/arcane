@@ -3370,6 +3370,7 @@ entities:
       blockedSlotsList:
       - UNDERSHIRT
       - UNDERWEAR
+      - GROIN # модифицированно Citadel
 - proto: MannequinMan
   entities:
   - uid: 314
@@ -3415,6 +3416,7 @@ entities:
       blockedSlotsList:
       - UNDERSHIRT
       - UNDERWEAR
+      - GROIN # модифицированно Citadel
 - proto: MannequinWoman
   entities:
   - uid: 311
@@ -3459,6 +3461,7 @@ entities:
     - type: Inventory
       hiddenSlotsList:
       - UNDERWEAR
+      - GROIN # модифицированно Citadel
       blockedSlotsList:
       - UNDERSHIRT
 - proto: MopItem

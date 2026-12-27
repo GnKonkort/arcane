@@ -221,6 +221,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <!-- Arcane-Edit-Start -->
         <PanelContainer StyleClasses="PanelLight ArcaneElevatedPanel" Margin="0 10 10 10" MinWidth="260">
             <BoxContainer Orientation="Vertical" VerticalExpand="True" VerticalAlignment="Center">
+                <!-- Citadel: fixed zoom, height and width change the preview size. -->
                 <SpriteView Name="SpriteView" Scale="8 8" Margin="4" SizeFlagsStretchRatio="1" />
                 <BoxContainer Orientation="Horizontal" HorizontalAlignment="Center" Margin="0 5">
                     <Button Name="SpriteRotateLeft" Text="◀" StyleClasses="OpenRight" />

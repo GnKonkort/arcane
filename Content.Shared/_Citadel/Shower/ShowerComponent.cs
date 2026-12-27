@@ -2,7 +2,7 @@ using Content.Goobstation.Maths.FixedPoint;
 using Robust.Shared.GameStates;
 using Robust.Shared.Prototypes;
 
-namespace Content.Shared._Arcane.Shower;
+namespace Content.Shared._Citadel.Shower;
 
 /// <summary>
 /// A shower that pours water onto its own tile.

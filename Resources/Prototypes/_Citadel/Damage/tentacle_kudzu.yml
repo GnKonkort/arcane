@@ -1,0 +1,9 @@
+- type: damageModifierSet
+  id: TentacleKudzu
+  coefficients:
+    Blunt: 0.2
+    Slash: 0.2
+    Piercing: 0.2
+    Heat: 2.5
+    Cold: 1.0
+    Structural: 0.2

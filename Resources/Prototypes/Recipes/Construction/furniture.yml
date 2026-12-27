@@ -482,6 +482,7 @@
   conditions:
     - !type:TileNotBlocked
 
+# Citadel
 - type: construction
   id: Shower
   graph: Shower

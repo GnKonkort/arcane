@@ -245667,6 +245667,7 @@ entities:
       blockedSlotsList:
       - UNDERSHIRT
       - UNDERWEAR
+      - GROIN # модифицированно Citadel
 - proto: MaterialBiomass
   entities:
   - uid: 33628

@@ -1,6 +1,8 @@
 <controls:FancyWindow xmlns="https://spacestation14.io"
                       xmlns:controls="clr-namespace:Content.Client.UserInterface.Controls"
                       xmlns:gfx="clr-namespace:Robust.Client.Graphics;assembly=Robust.Client"
+                      xmlns:erp="clr-namespace:Content.Client._Arcane.ErpPanel"
+                      xmlns:citadel="clr-namespace:Content.Client._Citadel.ErpPanel"
                       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                       x:Class="Content.Client._Arcane.ErpPanel.ErpPanelWindow"
                       Title="{Loc erp-panel-title}"
@@ -176,90 +178,125 @@
                 </BoxContainer>
             </PanelContainer>
 
-            <PanelContainer HorizontalExpand="True">
-                <PanelContainer.PanelOverride>
-                    <gfx:StyleBoxFlat BackgroundColor="#1C2228"
-                                      BorderColor="#3D4852"
-                                      BorderThickness="1"/>
-                </PanelContainer.PanelOverride>
-                <BoxContainer Orientation="Horizontal"
-                              Margin="8 6"
-                              SeparationOverride="7">
-                    <TextureRect TexturePath="/Textures/Interface/VerbIcons/examine.svg.192dpi.png"
-                                 Stretch="KeepAspectCentered"
-                                 SetSize="22 22"
-                                 Modulate="#79CBD1"
-                                 VerticalAlignment="Center"/>
-                    <LineEdit Name="SearchInput"
-                              StyleClasses="LineEditDark"
-                              HorizontalExpand="True"
-                              PlaceHolder="{Loc erp-panel-search-placeholder}"/>
-                    <Button Name="ClearSearchButton"
-                            StyleClasses="ButtonSquare"
-                            SetSize="30 30"
-                            ToolTip="{Loc erp-panel-search-clear-tooltip}">
-                        <TextureRect TexturePath="/Textures/Interface/VerbIcons/close.svg.192dpi.png"
-                                     Stretch="KeepAspectCentered"
-                                     SetSize="16 16"
-                                     MouseFilter="Ignore"/>
-                    </Button>
-                </BoxContainer>
-            </PanelContainer>
+            <!-- модифицированно Citadel -->
+            <TabContainer Name="PanelTabs" VerticalExpand="True">
+                <BoxContainer Orientation="Vertical" SeparationOverride="8">
+                    <PanelContainer HorizontalExpand="True">
+                        <PanelContainer.PanelOverride>
+                            <gfx:StyleBoxFlat BackgroundColor="#1C2228"
+                                              BorderColor="#3D4852"
+                                              BorderThickness="1"/>
+                        </PanelContainer.PanelOverride>
+                        <BoxContainer Orientation="Horizontal"
+                                      Margin="8 6"
+                                      SeparationOverride="7">
+                            <TextureRect TexturePath="/Textures/Interface/VerbIcons/examine.svg.192dpi.png"
+                                         Stretch="KeepAspectCentered"
+                                         SetSize="22 22"
+                                         Modulate="#79CBD1"
+                                         VerticalAlignment="Center"/>
+                            <LineEdit Name="SearchInput"
+                                      StyleClasses="LineEditDark"
+                                      HorizontalExpand="True"
+                                      PlaceHolder="{Loc erp-panel-search-placeholder}"/>
+                            <Button Name="ClearSearchButton"
+                                    StyleClasses="ButtonSquare"
+                                    SetSize="30 30"
+                                    ToolTip="{Loc erp-panel-search-clear-tooltip}">
+                                <TextureRect TexturePath="/Textures/Interface/VerbIcons/close.svg.192dpi.png"
+                                             Stretch="KeepAspectCentered"
+                                             SetSize="16 16"
+                                             MouseFilter="Ignore"/>
+                            </Button>
+                        </BoxContainer>
+                    </PanelContainer>
 
-            <BoxContainer Orientation="Vertical" SeparationOverride="3">
-                <BoxContainer Orientation="Horizontal" SeparationOverride="6">
-                    <Label Text="{Loc erp-panel-interactions-title}"
-                           StyleClasses="LabelHeading"
-                           HorizontalExpand="True"
-                           VerticalAlignment="Center"/>
-                    <Button Name="ExpandAllButton"
-                            StyleClasses="ButtonSmall"
-                            Text="{Loc erp-panel-expand-all}"/>
-                    <Button Name="CollapseAllButton"
-                            StyleClasses="ButtonSmall"
-                            Text="{Loc erp-panel-collapse-all}"/>
-                </BoxContainer>
-                <Label Name="ResultsLabel"
-                       StyleClasses="LabelSubText"
-                       VerticalAlignment="Center"/>
-            </BoxContainer>
-
-            <PanelContainer HorizontalExpand="True" VerticalExpand="True">
-                <PanelContainer.PanelOverride>
-                    <gfx:StyleBoxFlat BackgroundColor="#191D22"
-                                      BorderColor="#343B43"
-                                      BorderThickness="1"/>
-                </PanelContainer.PanelOverride>
-                <BoxContainer Orientation="Vertical" Margin="8">
-                    <ScrollContainer Name="InteractionScroll"
-                                     HScrollEnabled="False"
-                                     HorizontalExpand="True"
-                                     VerticalExpand="True">
-                        <BoxContainer Name="ButtonsContainer"
-                                      Orientation="Vertical"
-                                      SeparationOverride="6"/>
-                    </ScrollContainer>
-
-                    <BoxContainer Name="EmptyStateContainer"
-                                  Orientation="Vertical"
-                                  Visible="False"
-                                  HorizontalExpand="True"
-                                  VerticalExpand="True"
-                                  HorizontalAlignment="Center"
-                                  VerticalAlignment="Center"
-                                  SeparationOverride="8">
-                        <TextureRect TexturePath="/Textures/Interface/VerbIcons/examine.svg.192dpi.png"
-                                     Stretch="KeepAspectCentered"
-                                     SetSize="34 34"
-                                     HorizontalAlignment="Center"
-                                     Modulate="#6F7882"/>
-                        <Label Name="EmptyStateLabel"
+                    <BoxContainer Orientation="Vertical" SeparationOverride="3">
+                        <BoxContainer Orientation="Horizontal" SeparationOverride="6">
+                            <Label Text="{Loc erp-panel-interactions-title}"
+                                   StyleClasses="LabelHeading"
+                                   HorizontalExpand="True"
+                                   VerticalAlignment="Center"/>
+                            <Button Name="ExpandAllButton"
+                                    StyleClasses="ButtonSmall"
+                                    Text="{Loc erp-panel-expand-all}"/>
+                            <Button Name="CollapseAllButton"
+                                    StyleClasses="ButtonSmall"
+                                    Text="{Loc erp-panel-collapse-all}"/>
+                        </BoxContainer>
+                        <Label Name="ResultsLabel"
                                StyleClasses="LabelSubText"
-                               HorizontalAlignment="Center"
-                               Modulate="#AEB7C0"/>
+                               VerticalAlignment="Center"/>
+                    </BoxContainer>
+
+                    <PanelContainer HorizontalExpand="True" VerticalExpand="True">
+                        <PanelContainer.PanelOverride>
+                            <gfx:StyleBoxFlat BackgroundColor="#191D22"
+                                              BorderColor="#343B43"
+                                              BorderThickness="1"/>
+                        </PanelContainer.PanelOverride>
+                        <BoxContainer Orientation="Vertical" Margin="8">
+                            <ScrollContainer Name="InteractionScroll"
+                                             HScrollEnabled="False"
+                                             HorizontalExpand="True"
+                                             VerticalExpand="True">
+                                <BoxContainer Name="ButtonsContainer"
+                                              Orientation="Vertical"
+                                              SeparationOverride="6"/>
+                            </ScrollContainer>
+
+                            <BoxContainer Name="EmptyStateContainer"
+                                          Orientation="Vertical"
+                                          Visible="False"
+                                          HorizontalExpand="True"
+                                          VerticalExpand="True"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"
+                                          SeparationOverride="8">
+                                <TextureRect TexturePath="/Textures/Interface/VerbIcons/examine.svg.192dpi.png"
+                                             Stretch="KeepAspectCentered"
+                                             SetSize="34 34"
+                                             HorizontalAlignment="Center"
+                                             Modulate="#6F7882"/>
+                                <Label Name="EmptyStateLabel"
+                                       StyleClasses="LabelSubText"
+                                       HorizontalAlignment="Center"
+                                       Modulate="#AEB7C0"/>
+                            </BoxContainer>
+                        </BoxContainer>
+                    </PanelContainer>
+                </BoxContainer>
+
+                <BoxContainer Orientation="Vertical"
+                              Margin="8"
+                              SeparationOverride="10">
+                    <Label Text="{Loc erp-panel-cavity-title}"
+                           StyleClasses="LabelHeading"/>
+                    <citadel:BodyCavityView Name="CavityView"
+                                        VerticalExpand="True"
+                                        HorizontalExpand="True"/>
+                    <BoxContainer Name="VaginaFillRow" Orientation="Vertical" SeparationOverride="4">
+                        <Label Name="VaginaFillLabel"/>
+                        <ProgressBar Name="VaginaFillBar"
+                                     MinHeight="16"
+                                     MinValue="0"
+                                     MaxValue="100"
+                                     Value="0"/>
+                        <Label Name="VaginaContentsLabel"
+                               StyleClasses="LabelSubText"/>
+                    </BoxContainer>
+                    <BoxContainer Orientation="Vertical" SeparationOverride="4">
+                        <Label Name="AnusFillLabel"/>
+                        <ProgressBar Name="AnusFillBar"
+                                     MinHeight="16"
+                                     MinValue="0"
+                                     MaxValue="100"
+                                     Value="0"/>
+                        <Label Name="AnusContentsLabel"
+                               StyleClasses="LabelSubText"/>
                     </BoxContainer>
                 </BoxContainer>
-            </PanelContainer>
+            </TabContainer>
         </BoxContainer>
     </PanelContainer>
 </controls:FancyWindow>

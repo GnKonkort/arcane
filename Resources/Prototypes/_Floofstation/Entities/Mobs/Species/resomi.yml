@@ -305,6 +305,7 @@
     - map: [ "enum.HumanoidVisualLayers.RLeg" ]
     # Orion-Start
     - map: [ "underwear" ]
+    - map: [ "groin" ] # Citadel
     - map: [ "undershirt" ]
     # Orion-End
     - map: [ "enum.HumanoidVisualLayers.LFoot" ]
@@ -465,6 +466,7 @@
     - map: [ "enum.HumanoidVisualLayers.RLeg" ]
     # Orion-Start
     - map: [ "underwear" ]
+    - map: [ "groin" ] # Citadel
     - map: [ "undershirt" ]
     # Orion-End
     - map: [ "enum.HumanoidVisualLayers.LFoot" ]

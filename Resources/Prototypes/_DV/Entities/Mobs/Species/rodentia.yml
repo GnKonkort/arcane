@@ -63,6 +63,7 @@
       - map: [ "enum.HumanoidVisualLayers.LLeg" ]
       # Orion-Start
       - map: [ "underwear" ]
+      - map: [ "groin" ] # Citadel
       - map: [ "undershirt" ]
       # Orion-End
       # Orion-Edit-Start: Moved under jumpsuit

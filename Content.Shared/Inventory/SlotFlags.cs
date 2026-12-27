@@ -36,6 +36,7 @@ public enum SlotFlags
     WRISTS = 1 << 20,
     // Orion-End
     PLUG = 1 << 21, // Arcane
+    GROIN = 1 << 22, // Citadel
     All = ~NONE,
 
     WITHOUT_POCKET = All & ~POCKET,

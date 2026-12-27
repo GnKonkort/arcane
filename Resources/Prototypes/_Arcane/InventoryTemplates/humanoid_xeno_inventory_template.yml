@@ -188,3 +188,14 @@
     displayName: plug
     stripTime: 3
     stripHidden: true
+  # модифицированно Citadel
+  - name: groin
+    slotTexture: groin
+    fullTextureName: template_small
+    slotFlags: GROIN
+    slotGroup: Extra
+    uiWindowPos: 2,2
+    strippingWindowPos: 3,6
+    displayName: groin
+    stripTime: 3
+    stripHidden: true

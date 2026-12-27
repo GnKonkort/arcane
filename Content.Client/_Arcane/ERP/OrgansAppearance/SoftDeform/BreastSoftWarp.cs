@@ -63,6 +63,7 @@ internal static class BreastSoftWarp
     }
 
     /// <summary>
+    /// модифицированно Citadel
     /// Warps one already extracted 32×32 frame with the same mesh as <see cref="Warp"/>.
     /// </summary>
     public static void WarpFrame(

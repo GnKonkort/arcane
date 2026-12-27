@@ -105,7 +105,7 @@ public sealed class CondomSystem : EntitySystem
         // Move the cum over first so the worn item already carries the correct fill.
         TransferCum(ent, filled);
 
-        // The wearer's underwear slot may still refuse the swap, leaving the used condom on the floor.
+        // модифицированно Citadel: the wearer's groin slot may still refuse the swap, leaving the used condom on the floor.
         if (wearer != null
             && slotId != null
             && !_inventory.TryEquip(wearer.Value, filled, slotId, silent: true, force: true))

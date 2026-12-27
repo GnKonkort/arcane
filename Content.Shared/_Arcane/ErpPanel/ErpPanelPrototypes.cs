@@ -1,3 +1,4 @@
+using Content.Shared._Citadel.ERP;
 using Content.Shared._Arcane.ErpPanel.Requirements;
 using Robust.Shared.Audio;
 using Robust.Shared.Prototypes;
@@ -54,6 +55,19 @@ public sealed partial class PanelInteractionPrototype : IPrototype
 
     [DataField]
     public float ChanceLickCum { get; private set; } = 0f;
+
+    /// <summary>
+    /// When set, a successful use marks this as recent penetration of that vessel.
+    /// модифицированно Citadel
+    /// </summary>
+    [DataField]
+    public BodyCavityKind? FillsCavity;
+
+    /// <summary>
+    /// True when the person using the interaction is the one being penetrated.
+    /// </summary>
+    [DataField]
+    public bool ReceiverIsUser;
 }
 
 [Prototype]

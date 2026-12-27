@@ -3687,6 +3687,7 @@ entities:
       blockedSlotsList:
       - UNDERSHIRT
       - UNDERWEAR
+      - GROIN # модифицированно Citadel
 - proto: MopItem
   entities:
   - uid: 12

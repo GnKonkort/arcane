@@ -23,6 +23,12 @@
     sprite: _Arcane/ERP/condoms.rsi
   - type: Clothing
     sprite: _Arcane/ERP/condoms.rsi
+    slots:
+    - groin
+  # модифицированно Citadel: the condom sits in the groin slot, and still hides the groin organs.
+  - type: HideLayerClothing
+    layers:
+      ErpGroin: GROIN
   - type: Condom
 
 - type: entity

@@ -56,7 +56,7 @@ public sealed partial class PuddleSystem : SharedPuddleSystem
     [Dependency] private readonly InventorySystem _inventory = default!;
     [Dependency] private readonly ReactiveSystem _reactive = default!;
     [Dependency] private readonly StandingStateSystem _standing = default!;
-    [Dependency] private readonly Content.Shared._Arcane.Stains.SharedBodyStainSystem _bodyStain = default!;
+    [Dependency] private readonly Content.Shared._Citadel.Stains.SharedBodyStainSystem _bodyStain = default!;
     // Arcane-End
 
 
@@ -737,7 +737,7 @@ public sealed partial class PuddleSystem : SharedPuddleSystem
         var transferAmount = FixedPoint2.Min(FixedPoint2.New(1), solution.Volume);
         var splitSol = _solutionContainerSystem.SplitSolution(puddleComp.Solution.Value, transferAmount);
 
-        // Shoes keep puddle dirt off the body. Bare feet can still pick it up.
+        // Citadel: shoes keep puddle dirt off the body. Bare feet can still pick it up.
         if (!_inventory.TryGetSlotEntity(ent.Owner, "shoes", out var shoes))
         {
             _bodyStain.ApplyContact(ent.Owner, splitSol);

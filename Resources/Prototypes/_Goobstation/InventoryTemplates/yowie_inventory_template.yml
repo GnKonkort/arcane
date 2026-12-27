@@ -177,4 +177,15 @@
       displayName: plug
       stripTime: 6
       stripHidden: true
+    # Citadel
+    - name: groin
+      slotTexture: groin
+      fullTextureName: template_small
+      slotFlags: GROIN
+      slotGroup: Extra
+      uiWindowPos: 2,2
+      strippingWindowPos: 3,6
+      displayName: groin
+      stripTime: 6
+      stripHidden: true
     # Arcane-End

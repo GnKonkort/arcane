@@ -1,8 +1,8 @@
 using System.Numerics;
 using Content.Goobstation.Maths.FixedPoint;
 using Content.Server.Fluids.EntitySystems;
-using Content.Shared._Arcane.Shower;
-using Content.Shared._Arcane.Stains;
+using Content.Shared._Citadel.Shower;
+using Content.Shared._Citadel.Stains;
 using Content.Shared.Audio;
 using Content.Shared.Chemistry.Components;
 using Content.Shared.Chemistry.EntitySystems;
@@ -18,7 +18,7 @@ using Robust.Shared.Map.Components;
 using Robust.Shared.Random;
 using Robust.Shared.Timing;
 
-namespace Content.Server._Arcane.Shower;
+namespace Content.Server._Citadel.Shower;
 
 public sealed class ShowerSystem : EntitySystem
 {

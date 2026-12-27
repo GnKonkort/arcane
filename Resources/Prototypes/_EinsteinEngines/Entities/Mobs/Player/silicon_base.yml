@@ -348,5 +348,6 @@
     - type: DirectionalEmote
     - type: TTS
     - type: ErpPanelOwner
+    - type: BodyCavity # Citadel
     # Arcane-end
     - type: CosmicCenserTarget # DeltaV - Cosmic Cult

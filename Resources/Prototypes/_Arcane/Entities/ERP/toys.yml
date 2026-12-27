@@ -663,6 +663,7 @@
   - type: Clothing
     sprite: _Arcane/ERP/Toys/Plug/anal_plug.rsi
     slots: [ plug ]
+  - type: CavitySeal # модифицированно Citadel
   - type: Item
     size: Tiny
 

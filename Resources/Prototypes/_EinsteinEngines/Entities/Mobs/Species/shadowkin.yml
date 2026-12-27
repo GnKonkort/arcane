@@ -161,6 +161,7 @@
 #      - map: ["undershirt"] # Orion-Edit: Removed
       # Orion-Start
       - map: [ "underwear" ]
+      - map: [ "groin" ] # Citadel
       - map: [ "undershirt" ]
       # Orion-End
       # Orion-Edit-Start: Moved under jumpsuit
@@ -275,6 +276,7 @@
 #        - map: ["undershirt"] # Orion-Edit: Removed
         # Orion-Start
         - map: [ "underwear" ]
+        - map: [ "groin" ] # Citadel
         - map: [ "undershirt" ]
         # Orion-End
         # Orion-Edit-Start: Moved under jumpsuit

@@ -35,13 +35,13 @@ public sealed class SharedCondomSystem : EntitySystem
     }
 
     /// <summary>
-    ///     Gets the condom worn in the underwear slot, if any.
+    ///     Gets the condom worn in the groin slot, if any. модифицированно Citadel
     /// </summary>
     public bool TryGetWorn(EntityUid wearer, [NotNullWhen(true)] out Entity<CondomComponent>? condom)
     {
         condom = null;
 
-        if (!_inventory.TryGetContainerSlotEnumerator(wearer, out var slots, SlotFlags.UNDERWEAR))
+        if (!_inventory.TryGetContainerSlotEnumerator(wearer, out var slots, SlotFlags.GROIN))
             return false;
 
         while (slots.MoveNext(out var containerSlot))

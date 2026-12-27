@@ -169322,6 +169322,7 @@ entities:
       blockedSlotsList:
       - UNDERSHIRT
       - UNDERWEAR
+      - GROIN # модифицированно Citadel
   - uid: 11338
     components:
     - type: Transform
@@ -169365,6 +169366,7 @@ entities:
       blockedSlotsList:
       - UNDERSHIRT
       - UNDERWEAR
+      - GROIN # модифицированно Citadel
       - PLUG
 - proto: MannequinWoman
   entities:
@@ -169413,6 +169415,7 @@ entities:
     - type: Inventory
       hiddenSlotsList:
       - UNDERWEAR
+      - GROIN # модифицированно Citadel
       blockedSlotsList:
       - UNDERSHIRT
 - proto: Matchstick

@@ -1,7 +1,7 @@
 using Content.Goobstation.Maths.FixedPoint;
 using Robust.Shared.GameStates;
 
-namespace Content.Shared._Arcane.Stains;
+namespace Content.Shared._Citadel.Stains;
 
 /// <summary>
 /// Dirt and other reagents that have settled on a mob's body.

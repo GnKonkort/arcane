@@ -1,0 +1,12 @@
+---
+description: Mark content made in this work as Citadel rather than Arcane.
+alwaysApply: true
+---
+
+# Citadel content
+
+Content made or remade in this work is Citadel, not Arcane.
+
+- New files, prototypes, locales, textures, audio, and code go under `_Citadel`: `Content.* /_Citadel/`, `Resources/Prototypes/_Citadel/`, `Resources/Locale/*/_Citadel/`, `Resources/Textures/_Citadel/`, `Resources/Audio/_Citadel/`. Namespaces use `_Citadel`.
+- Edits or additions to content that already lives in `_Arcane` stay in those files. Mark each such change with the comment `модифицированно Citadel`.
+- Leave older `_Arcane` content that this work did not create or change as `_Arcane`.

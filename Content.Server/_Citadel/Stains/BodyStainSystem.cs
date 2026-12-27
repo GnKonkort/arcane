@@ -1,7 +1,7 @@
-using Content.Shared._Arcane.Stains;
+using Content.Shared._Citadel.Stains;
 using Robust.Shared.Timing;
 
-namespace Content.Server._Arcane.Stains;
+namespace Content.Server._Citadel.Stains;
 
 public sealed class BodyStainSystem : EntitySystem
 {

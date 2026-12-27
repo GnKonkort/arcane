@@ -642,6 +642,9 @@ namespace Content.Client.Lobby.UI
 
             #region Dummy
 
+            // Citadel: keep the preview at a fixed zoom so height and width stay visible.
+            SpriteView.Stretch = SpriteView.StretchMode.None;
+
             SpriteRotateLeft.OnPressed += _ =>
             {
                 _previewRotation = _previewRotation.TurnCw();

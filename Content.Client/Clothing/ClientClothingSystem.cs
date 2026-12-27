@@ -59,6 +59,7 @@ public sealed class ClientClothingSystem : ClothingSystem
         {"wrists", "WRISTS"},
         // Orion-End
         {"plug", "PLUG"}, // Arcane
+        {"groin", "GROIN"}, // Citadel
     };
 
     [Dependency] private readonly IResourceCache _cache = default!;
@@ -316,7 +317,7 @@ public sealed class ClientClothingSystem : ClothingSystem
 
         // Orion-Edit-Start: Keep underwear below the jumpsuit after upstream removed its dedicated layer bookmarks.
         if (!slotLayerExists &&
-            (slot is "underwear" or "undershirt" or "socks") &&
+            (slot is "underwear" or "undershirt" or "socks" or "groin") &&
             _sprite.LayerMapTryGet((equipee, sprite), Jumpsuit, out index, false))
         {
             index--;

@@ -1,5 +1,5 @@
 using Content.Client._Arcane.ERP.OrgansAppearance;
-using Content.Shared._Arcane.Stains;
+using Content.Shared._Citadel.Stains;
 using Content.Shared.Humanoid;
 using Robust.Client.GameObjects;
 using Robust.Client.Graphics;
@@ -11,7 +11,7 @@ using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.PixelFormats;
 using Color = Robust.Shared.Maths.Color;
 
-namespace Content.Client._Arcane.Stains;
+namespace Content.Client._Citadel.Stains;
 
 /// <summary>
 /// Draws reagent spots on the body the same way clothing stains work:

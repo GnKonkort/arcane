@@ -16,7 +16,9 @@ using Robust.Shared.Prototypes;
 using Robust.Shared.Random;
 using Robust.Shared.Timing;
 
-namespace Content.Shared._Arcane.Stains;
+using Content.Shared._Arcane.Stains;
+
+namespace Content.Shared._Citadel.Stains;
 
 public sealed class SharedBodyStainSystem : EntitySystem
 {
