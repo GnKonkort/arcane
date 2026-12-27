@@ -5,6 +5,10 @@ erp-panel-title = Панель взаимодействий
 erp-panel-header = Взаимодействие с { $target }
 erp-panel-target-label = Цель
 erp-panel-arousal-level = Ваше возбуждение
+# модифицированно Citadel
+erp-panel-erect-button = Поднять член
+erp-panel-erect-button-lower = Опустить член
+erp-panel-erect-button-tooltip = Поднимает член вручную. Сам он встаёт при 20% возбуждения.
 
 erp-panel-settings-title = Модификаторы взаимодействий
 erp-panel-hide-modifiers = Скрыть

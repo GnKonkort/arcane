@@ -1,0 +1,12 @@
+- type: entity
+  id: StationVisitorArrival
+  parent: BaseStationEventShortDelay
+  name: station visitor arrival
+  components:
+  - type: StationEvent
+    startAnnouncement: station-event-visitor-arrival-announcement
+    earliestStart: 10
+    weight: 6
+    duration: 5
+    eventType: Neutral
+  - type: StationVisitorArrivalRule

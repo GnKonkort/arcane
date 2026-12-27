@@ -459,6 +459,7 @@ namespace Content.Server.Database
                     ["bounce"] = bounce.Bounce,
                     ["sideBounce"] = bounce.SideBounce,
                     ["synchronized"] = bounce.Synchronized,
+                    ["scale"] = 2, // модифицированно Citadel
                 },
             };
         }
@@ -502,6 +503,15 @@ namespace Content.Server.Database
                 var sideBounce = BreastBouncePreferences.DefaultSideBounce;
                 if (bounceEl.TryGetProperty("sideBounce", out var sb) && sb.TryGetSingle(out var sideVal))
                     sideBounce = sideVal;
+
+                // модифицированно Citadel: old saves stored the previous defaults, which were also the ceilings.
+                if (!bounceEl.TryGetProperty("scale", out _))
+                {
+                    if (Math.Abs(bounce - BreastBouncePreferences.LegacyDefaultBounce) < 0.001f)
+                        bounce = BreastBouncePreferences.DefaultBounce;
+                    if (Math.Abs(sideBounce - BreastBouncePreferences.LegacyDefaultSideBounce) < 0.001f)
+                        sideBounce = BreastBouncePreferences.DefaultSideBounce;
+                }
                 var synchronized = !bounceEl.TryGetProperty("synchronized", out var syn) || syn.ValueKind != JsonValueKind.False;
 
                 result.BreastBounce = new BreastBouncePreferences

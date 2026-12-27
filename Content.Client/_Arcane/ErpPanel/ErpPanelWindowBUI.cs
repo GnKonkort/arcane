@@ -15,6 +15,8 @@ public sealed class ErpPanelWindowBUI(EntityUid owner, Enum uiKey) : BoundUserIn
         _menu = this.CreateWindow<ErpPanelWindow>();
         _menu.OnSendEmote += interaction => SendMessage(new ErpPanelSendMessage(interaction));
         _menu.OnMultipliersChanged += (arousal, moaning) => SendMessage(new ErpPanelSetMultipliersMessage(arousal, moaning));
+        // модифицированно Citadel
+        _menu.OnToggleErect += () => SendMessage(new ErpPanelToggleErectMessage());
     }
 
     protected override void UpdateState(BoundUserInterfaceState state)

@@ -8,6 +8,8 @@ using Content.Shared._Arcane.ERP.Preferences;
 using Content.Shared.Clothing.Components;
 using Content.Shared.Humanoid;
 using Content.Shared.Inventory;
+using Content.Shared.Tag;
+using Content.Shared._Citadel.ERP;
 using Robust.Client.GameObjects;
 using Robust.Shared.Prototypes;
 using Robust.Shared.Utility;
@@ -24,6 +26,7 @@ public sealed class ErpOrganVisualsSystem : EntitySystem
     [Dependency] private readonly IPrototypeManager _proto = default!;
     [Dependency] private readonly IComponentFactory _componentFactory = default!;
     [Dependency] private readonly InventorySystem _inventory = default!;
+    [Dependency] private readonly TagSystem _tag = default!;
 
     private readonly Dictionary<(string slot, string species), ErpOrganVisualPrototype> _speciesLookup = new();
     private readonly Dictionary<string, ErpOrganVisualPrototype> _fallbackLookup = new();
@@ -31,6 +34,9 @@ public sealed class ErpOrganVisualsSystem : EntitySystem
     private readonly Dictionary<string, int> _slotDrawOrder = new();
     private readonly List<string> _orderedSlots = new();
     private readonly Dictionary<EntityUid, ErpOrganPreferences> _previewPrefs = new();
+    // модифицированно Citadel
+    private readonly Dictionary<EntityUid, (ArousalPhase Phase, bool ForceErect)> _shownErection = new();
+    private ArousalSystem _arousal = default!;
 
     public override void Initialize()
     {
@@ -43,6 +49,32 @@ public sealed class ErpOrganVisualsSystem : EntitySystem
         SubscribeLocalEvent<ErpOrganVisualsComponent, ComponentShutdown>(OnOrganShutdown);
         SubscribeLocalEvent<HumanoidAppearanceComponent, HumanoidProfileLoadedEvent>(OnPreviewProfileLoaded);
         SubscribeLocalEvent<HumanoidAppearanceComponent, ErpUniformFoldedEvent>(OnPreviewUniformFolded);
+        SubscribeLocalEvent<HumanoidAppearanceComponent, ErpJumpsuitFlyChangedEvent>(OnPreviewFlyChanged);
+        // модифицированно Citadel
+        _arousal = EntityManager.System<ArousalSystem>();
+    }
+
+    // модифицированно Citadel
+    public override void Update(float frameTime)
+    {
+        base.Update(frameTime);
+
+        var query = EntityQueryEnumerator<ErpOrganVisualsComponent, SpriteComponent>();
+        while (query.MoveNext(out var uid, out var visuals, out var sprite))
+        {
+            if (_previewPrefs.ContainsKey(uid) || !visuals.Organs.ContainsKey(ErpOrganSlots.Penis))
+                continue;
+
+            var phase = ResolveLivePhase(uid, visuals);
+            var shown = (phase, visuals.ForceErect);
+            if (_shownErection.TryGetValue(uid, out var last) && last == shown)
+                continue;
+
+            _shownErection[uid] = shown;
+            ApplyOrganLayers((uid, visuals), CompOrNull<HumanoidAppearanceComponent>(uid), sprite);
+            EntityManager.System<Content.Client._Arcane.DirectionalLayering.DirectionalLayeringSystem>()
+                .ReapplyAfterOrganLayers(uid);
+        }
     }
 
     private void BuildLookupTables()
@@ -159,8 +191,8 @@ public sealed class ErpOrganVisualsSystem : EntitySystem
                 IsHideLayerEnabled(item, hideLayer),
                 itemLayers);
 
-            if (ErpJumpsuitDisplacement.IsPulledToWaist(item, EntityManager))
-                itemLayers.Remove(HumanoidVisualLayers.ErpChest);
+            // модифицированно Citadel
+            ErpOrganVisualsHelpers.AdjustCoverageForWornClothing(item, itemLayers, EntityManager, _tag);
 
             coveredLayers.UnionWith(itemLayers);
         }
@@ -185,6 +217,25 @@ public sealed class ErpOrganVisualsSystem : EntitySystem
         EntityManager.System<Content.Client._Arcane.ERP.Clothing.ErpJumpsuitBreastStretchSystem>()
             .TryApply(ent.Owner);
 
+        if (!IsClientSide(ent) ||
+            !_previewPrefs.ContainsKey(ent) ||
+            !TryComp<ErpOrganVisualsComponent>(ent, out var visuals) ||
+            !TryComp<SpriteComponent>(ent, out var sprite))
+        {
+            return;
+        }
+
+        visuals.CoveredSlots = GetPreviewCoveredSlots(ent);
+        ApplyOrganLayers((ent, visuals), ent.Comp, sprite);
+        EntityManager.System<Content.Client._Arcane.DirectionalLayering.DirectionalLayeringSystem>()
+            .ReapplyAfterOrganLayers(ent.Owner);
+    }
+
+    private void OnPreviewFlyChanged(Entity<HumanoidAppearanceComponent> ent, ref ErpJumpsuitFlyChangedEvent args)
+        => RefreshPreviewCoverage(ent);
+
+    private void RefreshPreviewCoverage(Entity<HumanoidAppearanceComponent> ent)
+    {
         if (!IsClientSide(ent) ||
             !_previewPrefs.ContainsKey(ent) ||
             !TryComp<ErpOrganVisualsComponent>(ent, out var visuals) ||
@@ -227,6 +278,7 @@ public sealed class ErpOrganVisualsSystem : EntitySystem
     private void OnOrganShutdown(Entity<ErpOrganVisualsComponent> ent, ref ComponentShutdown args)
     {
         _previewPrefs.Remove(ent);
+        _shownErection.Remove(ent);
 
         if (!TryComp<SpriteComponent>(ent, out var sprite))
             return;
@@ -240,7 +292,8 @@ public sealed class ErpOrganVisualsSystem : EntitySystem
         SpriteComponent sprite,
         ArousalPhase? phaseOverride = null)
     {
-        var phase = phaseOverride ?? ArousalPhase.Calm;
+        // модифицированно Citadel: live bodies follow arousal and the panel erection toggle.
+        var phase = phaseOverride ?? ResolveLivePhase(ent.Owner, ent.Comp);
         var species = humanoid?.Species.Id ?? string.Empty;
 
         if (!OrganLayerOrderMatches(ent, sprite))
@@ -283,7 +336,7 @@ public sealed class ErpOrganVisualsSystem : EntitySystem
             }
 
             var visible = !covered
-                          && (!ent.Comp.HideWhenFlaccid.Contains(slotId) || phase >= ArousalPhase.Aroused);
+                          && (!ent.Comp.HideWhenFlaccid.Contains(slotId) || phase >= ArousalPhase.Interested);
             var color = cfg.Color ?? humanoid?.SkinColor ?? Color.FromHex("#C0967F");
 
             if (slotId == ErpOrganSlots.Breasts)
@@ -305,6 +358,9 @@ public sealed class ErpOrganVisualsSystem : EntitySystem
             _sprite.LayerSetColor((ent, sprite), index, color);
             _sprite.LayerSetVisible((ent, sprite), index, visible);
         }
+
+        // модифицированно Citadel: an open fly draws the genitals over the jumpsuit.
+        RaiseExposedGenitals(ent, sprite);
 
         var updated = new ErpOrganVisualsUpdatedEvent();
         RaiseLocalEvent(ent.Owner, ref updated);
@@ -432,7 +488,11 @@ public sealed class ErpOrganVisualsSystem : EntitySystem
             if (!_sprite.LayerMapTryGet((ent, sprite), layerKey, out var index, false))
                 continue;
 
-            if (clothingLayer != null && index >= clothingLayer)
+            var raised = ShouldRaiseGenitals(ent) && IsGenitalSlot(slotId) && sprite[index].Visible;
+            if (clothingLayer != null && index >= clothingLayer && !raised)
+                return false;
+
+            if (raised && clothingLayer != null && index < clothingLayer)
                 return false;
 
             if (index < previousIdx)
@@ -466,6 +526,64 @@ public sealed class ErpOrganVisualsSystem : EntitySystem
             _sprite.LayerSetVisible((ent, sprite), index, false);
             _sprite.LayerMapRemove((ent, sprite), key);
             _sprite.RemoveLayer((ent, sprite), index);
+        }
+    }
+
+    // модифицированно Citadel
+    private static bool IsGenitalSlot(string slotId)
+    {
+        return slotId is ErpOrganSlots.Penis or ErpOrganSlots.Testicles or ErpOrganSlots.Vagina;
+    }
+
+    private bool ShouldRaiseGenitals(Entity<ErpOrganVisualsComponent> ent)
+    {
+        if (!_inventory.TryGetSlotEntity(ent.Owner, "jumpsuit", out var suit))
+            return false;
+
+        if (!EntityManager.System<ErpJumpsuitFlySystem>().IsFlyOpen(suit.Value))
+            return false;
+
+        foreach (var slotId in new[] { ErpOrganSlots.Penis, ErpOrganSlots.Testicles, ErpOrganSlots.Vagina })
+        {
+            if (ent.Comp.Organs.ContainsKey(slotId) && !ent.Comp.CoveredSlots.Contains(slotId))
+                return true;
+        }
+
+        return false;
+    }
+
+    private void RaiseExposedGenitals(Entity<ErpOrganVisualsComponent> ent, SpriteComponent sprite)
+    {
+        if (!ShouldRaiseGenitals(ent))
+            return;
+
+        var moving = new List<(string Key, int Index)>();
+        foreach (var slotId in _orderedSlots)
+        {
+            if (!IsGenitalSlot(slotId) || !_slotToLayerKey.TryGetValue(slotId, out var layerKey))
+                continue;
+
+            if (!_sprite.LayerMapTryGet((ent, sprite), layerKey, out var index, false) || !sprite[index].Visible)
+                continue;
+
+            moving.Add((layerKey, index));
+        }
+
+        moving.Sort(static (a, b) => b.Index.CompareTo(a.Index));
+        var layers = new List<(string Key, Robust.Client.GameObjects.SpriteComponent.Layer Layer)>();
+        foreach (var (key, index) in moving)
+        {
+            if (!_sprite.RemoveLayer((ent, sprite), index, out var layer, false) || layer == null)
+                continue;
+
+            layers.Add((key, layer));
+        }
+
+        layers.Reverse();
+        foreach (var (key, layer) in layers)
+        {
+            var index = _sprite.AddLayer((ent, sprite), layer);
+            _sprite.LayerMapSet((ent, sprite), key, index);
         }
     }
 
@@ -512,19 +630,44 @@ public sealed class ErpOrganVisualsSystem : EntitySystem
                 proto.SizeStates[Math.Clamp(cfg.Size - 1, 0, proto.SizeStates.Count - 1)],
 
             ErpStateMode.Arousal =>
-                phase >= ArousalPhase.Aroused && proto.ArousalStates.TryGetValue(phase.ToString(), out var aroused)
-                    ? aroused
+                phase >= ArousalPhase.Interested
+                    ? ResolveArousedState(proto, phase)
                     : proto.FlaccidState,
 
             ErpStateMode.Variant =>
                 proto.VariantAliases.TryGetValue(cfg.Variant, out var alias) ? alias : cfg.Variant,
 
             ErpStateMode.SizeIndexedArousal when proto.SizeStates.Count > 0 =>
-                phase >= ArousalPhase.Aroused
+                phase >= ArousalPhase.Interested
                     ? proto.SizeStates[Math.Clamp(cfg.Size - 1, 0, proto.SizeStates.Count - 1)]
                     : proto.FlaccidState,
 
             _ => cfg.Variant,
         };
+    }
+
+    // модифицированно Citadel
+    private ArousalPhase ResolveLivePhase(EntityUid uid, ErpOrganVisualsComponent visuals)
+    {
+        var phase = ArousalPhase.Calm;
+        if (TryComp<ArousalComponent>(uid, out var arousal))
+            phase = arousal.ComputePhase(_arousal.GetArousal(arousal));
+
+        if (visuals.ForceErect && phase < ArousalPhase.Interested)
+            return ArousalPhase.Interested;
+
+        return phase;
+    }
+
+    // модифицированно Citadel
+    private static string ResolveArousedState(ErpOrganVisualPrototype proto, ArousalPhase phase)
+    {
+        if (proto.ArousalStates.TryGetValue(phase.ToString(), out var exact))
+            return exact;
+
+        if (proto.ArousalStates.TryGetValue(nameof(ArousalPhase.Aroused), out var aroused))
+            return aroused;
+
+        return proto.FlaccidState;
     }
 }

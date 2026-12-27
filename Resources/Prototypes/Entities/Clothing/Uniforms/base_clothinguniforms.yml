@@ -75,6 +75,8 @@
     layers:
       ErpGroin: INNERCLOTHING
       ErpChest: INNERCLOTHING
+  # модифицированно Citadel
+  - type: ErpJumpsuitFly
 - type: entity
   abstract: true
   parent: UnsensoredClothingUniformBase
@@ -85,8 +87,8 @@
     femaleMask: UniformTop
   # Orion-Start
   - type: SlotBlock
-    blockList: [ UNDERSHIRT, PLUG ]
-    hideList: [ UNDERWEAR, GROIN ] # Citadel
+    blockList: [ PLUG ] # модифицированно Citadel
+    hideList: [ GROIN ] # модифицированно Citadel
   # Orion-End
   # Arcane-Start
   - type: Stainable
@@ -114,7 +116,7 @@
   components:
   # Orion-Start
   - type: SlotBlock
-    blockList: [ UNDERSHIRT, UNDERWEAR, PLUG, GROIN ] # Citadel
+    blockList: [ UNDERWEAR, PLUG, GROIN ] # модифицированно Citadel
   # Orion-End
   - type: SuitSensor
   - type: DeviceNetwork
@@ -139,8 +141,8 @@
     femaleMask: UniformTop
   # Orion-Start
   - type: SlotBlock
-    blockList: [ UNDERSHIRT, PLUG ]
-    hideList: [ UNDERWEAR, GROIN ] # Citadel
+    blockList: [ PLUG ] # модифицированно Citadel
+    hideList: [ GROIN ] # модифицированно Citadel
   # Orion-End
   - type: Tag
     tags:

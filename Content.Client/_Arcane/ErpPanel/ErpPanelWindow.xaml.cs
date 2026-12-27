@@ -3,6 +3,8 @@ using Content.Client.Stylesheets;
 using Content.Client.UserInterface.Controls;
 using Content.Client._Citadel.ErpPanel;
 using Content.Shared._Arcane.ERP;
+using Content.Shared._Arcane.ERP.OrgansAppearance;
+using Content.Shared._Arcane.ERP.Preferences;
 using Content.Shared._Arcane.ErpPanel;
 using Content.Shared._Citadel.ERP;
 using Content.Shared.IdentityManagement;
@@ -118,6 +120,8 @@ public sealed partial class ErpPanelWindow : FancyWindow
 
     public Action<string>? OnSendEmote;
     public Action<float, float>? OnMultipliersChanged;
+    // модифицированно Citadel
+    public Action? OnToggleErect;
 
     public ErpPanelWindow()
     {
@@ -152,6 +156,9 @@ public sealed partial class ErpPanelWindow : FancyWindow
         MoaningSlider.OnValueChanged += _ => UpdateMultiplierLabels();
         ArousalSlider.OnReleased += _ => SendMultipliers();
         MoaningSlider.OnReleased += _ => SendMultipliers();
+
+        // модифицированно Citadel
+        ErectButton.OnPressed += _ => OnToggleErect?.Invoke();
 
         ExpandAllButton.OnPressed += _ => SetAllCategoriesExpanded(true);
         CollapseAllButton.OnPressed += _ => SetAllCategoriesExpanded(false);
@@ -195,6 +202,7 @@ public sealed partial class ErpPanelWindow : FancyWindow
 
         UpdateCooldowns();
         UpdateArousal();
+        UpdateErectButton();
         UpdateCavities();
         ReloadInteractionsIfNeeded();
     }
@@ -322,6 +330,25 @@ public sealed partial class ErpPanelWindow : FancyWindow
 
         var percent = _arousal.GetArousal(userArousal) / userArousal.MaxArousal;
         SetArousalDisplay(Math.Clamp(percent, 0f, 1f));
+    }
+
+    // модифицированно Citadel
+    private void UpdateErectButton()
+    {
+        if (_currentUser is not { } user
+            || !_entManager.TryGetComponent<ErpOrganVisualsComponent>(user, out var visuals)
+            || !visuals.Organs.ContainsKey(ErpOrganSlots.Penis))
+        {
+            ErectButton.Visible = false;
+            return;
+        }
+
+        ErectButton.Visible = true;
+        ErectButton.Disabled = false;
+        ErectButton.Text = Loc.GetString(visuals.ForceErect
+            ? "erp-panel-erect-button-lower"
+            : "erp-panel-erect-button");
+        ErectButton.ToolTip = Loc.GetString("erp-panel-erect-button-tooltip");
     }
 
     private void SetArousalDisplay(float targetValue)

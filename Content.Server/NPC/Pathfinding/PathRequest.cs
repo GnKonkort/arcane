@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using Content.Shared.Access;
 using Robust.Shared.Map;
+using Robust.Shared.Prototypes;
 using Robust.Shared.Timing;
 using Robust.Shared.Utility;
 
@@ -36,6 +39,12 @@ public abstract class PathRequest
     public readonly PathFlags Flags;
     public readonly int CollisionLayer;
     public readonly int CollisionMask;
+
+    // модифицированно Citadel
+    public EntityUid Traveler;
+    public bool AccessCached;
+    public bool HasAccessCard;
+    public readonly HashSet<ProtoId<AccessLevelPrototype>> AccessTags = new();
 
     #endregion
 

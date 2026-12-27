@@ -4,7 +4,6 @@ using Content.Client._Arcane.ERP.OrgansAppearance.SoftDeform;
 using Content.Shared._Arcane.ERP.Clothing;
 using Content.Shared._Arcane.ERP.OrgansAppearance;
 using Content.Shared._Arcane.ERP.Preferences;
-using Content.Shared.Armor;
 using Content.Shared.Humanoid;
 using Content.Shared.Inventory;
 using Content.Shared.Tag;
@@ -15,6 +14,7 @@ using Robust.Shared.ContentPack;
 using Robust.Shared.Graphics.RSI;
 using Robust.Shared.Physics.Components;
 using Robust.Shared.Prototypes;
+using Robust.Shared.Log;
 using Robust.Shared.Utility;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.PixelFormats;
@@ -43,7 +43,6 @@ public sealed class ErpBreastBounceSystem : EntitySystem
     private const string OuterClothingSlot = "outerClothing";
     private const float DampenTagMultiplier = 0.4f;
 
-    private static readonly ProtoId<TagPrototype> HardsuitTag = "Hardsuit";
     private static readonly ProtoId<TagPrototype> BounceDisableTag = "ErpBreastBounceDisable";
     private static readonly ProtoId<TagPrototype> BounceDampenTag = "ErpBreastBounceDampen";
 
@@ -67,18 +66,22 @@ public sealed class ErpBreastBounceSystem : EntitySystem
     private readonly List<string> _layerKeyScratch = new();
     private readonly List<EntityUid> _staleScratch = new();
     private BreastSoftAssets? _softAssets;
+    // модифицированно Citadel
+    private ISawmill _sawmill = default!;
 
     public override void Initialize()
     {
         base.Initialize();
         _softAssets = new BreastSoftAssets(_resources);
+        // модифицированно Citadel
+        _sawmill = LogManager.GetSawmill("erp.breast");
     }
 
     public override void Shutdown()
     {
         base.Shutdown();
         foreach (var state in _states.Values)
-            DisposeMesh(state);
+            DisposeMesh(state, null);
 
         _states.Clear();
         _softAssets?.Dispose();
@@ -268,7 +271,7 @@ public sealed class ErpBreastBounceSystem : EntitySystem
             if (TryComp<SpriteComponent>(uid, out var sprite))
                 RestoreLayers(uid, sprite, stale);
 
-            DisposeMesh(stale);
+            DisposeMesh(stale, uid);
         }
     }
 
@@ -276,8 +279,9 @@ public sealed class ErpBreastBounceSystem : EntitySystem
     {
         var multiplier = 1f;
 
+        // модифицированно Citadel: outerwear stops breast motion only when its name is armor or a hardsuit.
         if (_inventory.TryGetSlotEntity(uid, OuterClothingSlot, out var outer) &&
-            (HasComp<ArmorComponent>(outer.Value) || _tag.HasTag(outer.Value, HardsuitTag)))
+            BlocksBreastBounce(outer.Value))
         {
             multiplier = 0f;
         }
@@ -285,6 +289,14 @@ public sealed class ErpBreastBounceSystem : EntitySystem
         var enumerator = _inventory.GetSlotEnumerator(uid);
         while (enumerator.NextItem(out var item))
         {
+            // Inherited armor modifiers must not freeze a coat whose name is not armor.
+            if (_inventory.TryGetSlotEntity(uid, OuterClothingSlot, out var wornOuter) &&
+                wornOuter.Value == item &&
+                !BlocksBreastBounce(item))
+            {
+                continue;
+            }
+
             if (TryComp<ErpBreastBounceModifierComponent>(item, out var modifier))
                 multiplier = MathF.Min(multiplier, Math.Clamp(modifier.Multiplier, 0f, 1f));
 
@@ -295,6 +307,12 @@ public sealed class ErpBreastBounceSystem : EntitySystem
         }
 
         return multiplier;
+    }
+
+    // модифицированно Citadel
+    private bool BlocksBreastBounce(EntityUid outer)
+    {
+        return Content.Shared._Citadel.ERP.ErpOuterClothing.MentionsArmorOrHardsuit(outer, EntityManager, _proto);
     }
 
     private bool TryResolveBounceLayerKeys(
@@ -309,7 +327,11 @@ public sealed class ErpBreastBounceSystem : EntitySystem
         jumpsuitMode = false;
 
         var breastsCovered = visuals.CoveredSlots.Contains(ErpOrganSlots.Breasts);
-        if (!breastsCovered)
+        // модифицированно Citadel: a closed coat covers the chest even when it does not hide the breast layer.
+        var coatStretch = TryComp<ErpJumpsuitStretchComponent>(uid, out var coatStretchComp)
+            && coatStretchComp.SourceSlot == "outerClothing"
+            && !string.IsNullOrEmpty(coatStretchComp.BounceLayerKeyActive);
+        if (!breastsCovered && !coatStretch)
         {
             if (!_sprite.LayerMapTryGet((uid, sprite), BreastLayerKey, out var breastIdx, false))
                 return false;
@@ -710,6 +732,9 @@ public sealed class ErpBreastBounceSystem : EntitySystem
         // Same stride offset on both halves so the whole breast shifts together.
         ApplyVisual(uid, sprite, leftIdx, state.Sim, rest, false, sideAmt, jumpsuitMode, RsiDirection.South, floorPose, lieAmount, state.SouthSway);
         ApplyVisual(uid, sprite, rightIdx, state.Right, rest, false, sideAmt, jumpsuitMode, RsiDirection.South, floorPose, lieAmount, state.SouthSway);
+        // модифицированно Citadel
+        LogTextureDispose("split", uid, state.PendingSplitDisposeLeft);
+        LogTextureDispose("split", uid, state.PendingSplitDisposeRight);
         state.PendingSplitDisposeLeft?.Dispose();
         state.PendingSplitDisposeRight?.Dispose();
         state.PendingSplitDisposeLeft = null;
@@ -979,6 +1004,8 @@ public sealed class ErpBreastBounceSystem : EntitySystem
             state.WarpTexture = uploaded;
             state.LastPoseKey = poseKey;
             _sprite.LayerSetTexture((uid, sprite), layerIdx, uploaded);
+            // модифицированно Citadel
+            LogTextureDispose("warp", uid, previous);
             previous?.Dispose();
         }
 
@@ -1204,6 +1231,8 @@ public sealed class ErpBreastBounceSystem : EntitySystem
         if (state.SourceState != null)
             _sprite.LayerSetRsi((uid, sprite), layerIdx, state.SourceRsi, state.SourceState);
 
+        // модифицированно Citadel
+        LogTextureDispose("restore", uid, state.WarpTexture);
         state.WarpTexture?.Dispose();
         state.WarpTexture = null;
         state.MeshActive = false;
@@ -1295,19 +1324,25 @@ public sealed class ErpBreastBounceSystem : EntitySystem
             dir == RsiDirection.South ? state.SouthSway : 0f);
     }
 
-    private static void DisposeMesh(EntityBounceState state)
+    // модифицированно Citadel
+    private void DisposeMesh(EntityBounceState state, EntityUid? uid)
     {
+        LogTextureDispose("mesh", uid, state.WarpTexture);
         state.WarpTexture?.Dispose();
         state.WarpTexture = null;
         state.WarpImage?.Dispose();
         state.WarpImage = null;
         state.MeshActive = false;
+        LogTextureDispose("mesh", uid, state.SplitLeftTexture);
         state.SplitLeftTexture?.Dispose();
         state.SplitLeftTexture = null;
+        LogTextureDispose("mesh", uid, state.SplitRightTexture);
         state.SplitRightTexture?.Dispose();
         state.SplitRightTexture = null;
+        LogTextureDispose("mesh", uid, state.PendingSplitDisposeLeft);
         state.PendingSplitDisposeLeft?.Dispose();
         state.PendingSplitDisposeLeft = null;
+        LogTextureDispose("mesh", uid, state.PendingSplitDisposeRight);
         state.PendingSplitDisposeRight?.Dispose();
         state.PendingSplitDisposeRight = null;
         state.SplitLeftImage?.Dispose();
@@ -1395,7 +1430,7 @@ public sealed class ErpBreastBounceSystem : EntitySystem
             return;
 
         RestoreLayers(uid, sprite, state);
-        DisposeMesh(state);
+        DisposeMesh(state, uid);
         RemoveSplitLayers(uid, sprite);
 
         state.Sim.Reset();
@@ -1416,6 +1451,15 @@ public sealed class ErpBreastBounceSystem : EntitySystem
         state.HasMotionSample = false;
         state.ActiveLayerKeys.Clear();
         _states.Remove(uid);
+    }
+
+    // модифицированно Citadel
+    private void LogTextureDispose(string reason, EntityUid? uid, OwnedTexture? texture)
+    {
+        if (texture == null)
+            return;
+
+        _sawmill.Debug("Dispose breast texture ({0}) entity={1} texture={2}", reason, uid, texture);
     }
 
     private void ResetLayer(EntityUid uid, SpriteComponent sprite, int layerIdx)

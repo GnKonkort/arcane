@@ -18,6 +18,8 @@ using Content.Shared.Item;
 using Robust.Client.GameObjects;
 using Robust.Client.Graphics;
 using Robust.Client.ResourceManagement;
+using Robust.Shared.IoC;
+using Robust.Shared.Prototypes;
 using Robust.Shared.Serialization.TypeSerializers.Implementations;
 using Robust.Shared.Utility;
 using static Robust.Client.GameObjects.SpriteComponent;
@@ -238,7 +240,8 @@ public sealed class ClientClothingSystem : ClothingSystem
 
         // Arcane: stretch adds a non-slot layer that must not orphan after unequip.
         // Removing the jumpsuit can leave an undershirt that still has to cover the breasts.
-        if (args.Slot == Jumpsuit || args.Slot == Undershirt)
+        // модифицированно Citadel: taking off outer clothing has to rebuild the stretch layer.
+        if (args.Slot == Jumpsuit || args.Slot == Undershirt || args.Slot == "outerClothing")
         {
             _jumpsuitStretch.Clear(entity);
             _jumpsuitStretch.TryApply(entity);
@@ -394,7 +397,13 @@ public sealed class ClientClothingSystem : ClothingSystem
 
             // Arcane: breast pixel-stretch already reshapes the jumpsuit; female displacement
             // still warps UVs and punches ~1px holes over the breast silhouette — skip it.
-            var skipDisplacementForBreastStretch = (slot == Jumpsuit || slot == Undershirt)
+            // модифицированно Citadel: soft outer clothing stretches with the breasts.
+            var stretchOuter = slot == "outerClothing"
+                && Content.Shared._Citadel.ERP.ErpOuterClothing.AllowsBreastMotion(
+                    equipment,
+                    EntityManager,
+                    IoCManager.Resolve<IPrototypeManager>());
+            var skipDisplacementForBreastStretch = (slot == Jumpsuit || slot == Undershirt || stretchOuter)
                 && TryComp<ErpOrganVisualsComponent>(equipee, out var erpVisuals)
                 && ErpJumpsuitDisplacement.TryGetBreastSize(erpVisuals, out _);
 
@@ -415,7 +424,8 @@ public sealed class ClientClothingSystem : ClothingSystem
         RaiseLocalEvent(equipment, new EquipmentVisualsUpdatedEvent(equipee, slot, revealedLayers), true);
 
         // Arcane: expand jumpsuit or undershirt so breast contours stay under cloth pixels.
-        if (slot == Jumpsuit || slot == Undershirt)
+        // модифицированно Citadel: outer clothing is stretched the same way.
+        if (slot == Jumpsuit || slot == Undershirt || slot == "outerClothing")
             _jumpsuitStretch.TryApply(equipee);
     }
 }

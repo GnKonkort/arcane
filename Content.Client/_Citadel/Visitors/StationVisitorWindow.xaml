@@ -1,0 +1,17 @@
+<controls:FancyWindow xmlns="https://spacestation14.io"
+                      xmlns:controls="clr-namespace:Content.Client.UserInterface.Controls"
+                      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                      x:Class="Content.Client._Citadel.Visitors.StationVisitorWindow"
+                      Title="{Loc station-visitor-window-title}"
+                      MinSize="360 280"
+                      SetSize="400 320">
+    <BoxContainer Orientation="Vertical" Margin="12" SeparationOverride="8">
+        <Label Name="NameLabel" />
+        <Label Name="JobLabel" />
+        <Label Name="DialogLabel" />
+        <Button Name="AskButton" Text="{Loc station-visitor-ask}" />
+        <Button Name="FollowButton" Text="{Loc station-visitor-follow}" />
+        <Button Name="StopFollowButton" Text="{Loc station-visitor-stop-follow}" />
+        <Button Name="LeaveButton" Text="{Loc station-visitor-leave}" />
+    </BoxContainer>
+</controls:FancyWindow>

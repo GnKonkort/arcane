@@ -42,6 +42,8 @@
     - id: WackyCentComLaw
     - id: InvisibleSpawn
     # Arcane-End
+    # модифицированно Citadel
+    - id: StationVisitorArrival
 
 - type: entityTable
   id: BasicAntagEventsTable

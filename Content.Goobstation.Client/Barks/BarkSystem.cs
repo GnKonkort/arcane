@@ -13,6 +13,8 @@ using Content.Shared.CCVar;
 using Content.Client.Audio;
 using Content.Client.Ghost;
 // Arcane-End
+using Robust.Client.ResourceManagement;
+using Robust.Shared.Utility;
 
 namespace Content.Goobstation.Client.Barks;
 
@@ -24,6 +26,7 @@ public sealed partial class BarkSystem : EntitySystem
     [Dependency] private IRobustRandom _random = default!;
     [Dependency] private SharedAudioSystem _sharedAudio = default!;
     [Dependency] private GhostSystem _ghostSystem = default!; // Arcane
+    [Dependency] private IResourceCache _resourceCache = default!;
 
     private readonly Dictionary<NetEntity, EntityUid> _playingSounds = new();
     private static readonly char[] Characters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890".ToCharArray();
@@ -193,7 +196,8 @@ public sealed partial class BarkSystem : EntitySystem
         audioParams = audioParams.WithVolume(bark.Volume);
 
         var filter = Filter.Local();
-        var soundEntity = bark.IsRadio || bark.IsPreview // Arcane-Edit
+        // модифицированно Citadel: stereo bark files crash positional playback.
+        var soundEntity = bark.IsRadio || bark.IsPreview || IsStereo(sound) // Arcane-Edit
             ? _sharedAudio.PlayGlobal(sound, filter, false, audioParams)
             : _sharedAudio.PlayEntity(sound, filter, bark.Source!.Value, false, audioParams);
 
@@ -205,6 +209,14 @@ public sealed partial class BarkSystem : EntitySystem
 
         if (!bark.IsRadio && !bark.IsPreview && soundEntity is not null) // Arcane-Edit
             _playingSounds[GetNetEntity(bark.Source!.Value)] = soundEntity.Value.Entity;
+    }
+
+    private bool IsStereo(ResolvedSoundSpecifier? sound)
+    {
+        var path = _sharedAudio.GetAudioPath(sound);
+        return path != null
+            && _resourceCache.TryGetResource<AudioResource>(path, out var audio)
+            && audio.AudioStream.ChannelCount > 1;
     }
 
     private float GetVolume(bool whisper, BarkPrototype proto, bool radio = false) // Arcane-Edit

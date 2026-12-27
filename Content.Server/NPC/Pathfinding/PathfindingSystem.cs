@@ -9,9 +9,10 @@ using Content.Server.Administration.Managers;
 using Content.Server.Destructible;
 using Content.Server.NPC.Systems;
 using Content.Shared.Access.Components;
+using Content.Shared.Access.Systems;
+using Content.Shared.Doors.Components;
 using Content.Shared.Administration;
 using Content.Shared.Climbing.Components;
-using Content.Shared.Doors.Components;
 using Content.Shared.NPC;
 using Robust.Server.Player;
 using Robust.Shared.Configuration;
@@ -56,6 +57,7 @@ namespace Content.Server.NPC.Pathfinding
         [Dependency] private readonly SharedPhysicsSystem _physics = default!;
         [Dependency] private readonly SharedTransformSystem _transform = default!;
         [Dependency] private readonly IConfigurationManager _cfg = default!; // Omu
+        [Dependency] private readonly AccessReaderSystem _access = default!;
 
         private readonly Dictionary<ICommonSession, PathfindingDebugMode> _subscribedSessions = new();
 
@@ -281,6 +283,8 @@ namespace Content.Server.NPC.Pathfinding
             }
 
             var request = new BFSPathRequest(maxRange, limit, start.Coordinates, flags, layer, mask, cancelToken);
+            // модифицированно Citadel
+            CacheTravelerAccess(request, entity);
             var path = await GetPath(request);
 
             if (path.Result != PathResult.Path)
@@ -440,7 +444,80 @@ namespace Content.Server.NPC.Pathfinding
                 (layer, mask) = _physics.GetHardCollision(entity, fixtures);
             }
 
-            return new AStarPathRequest(start, end, flags, range, layer, mask, cancelToken);
+            var request = new AStarPathRequest(start, end, flags, range, layer, mask, cancelToken);
+            // модифицированно Citadel
+            CacheTravelerAccess(request, entity);
+            return request;
+        }
+
+        // модифицированно Citadel
+        private void CacheTravelerAccess(PathRequest request, EntityUid entity)
+        {
+            request.Traveler = entity;
+            var items = _access.FindPotentialAccessItems(entity);
+            request.HasAccessCard = items.Count > 0;
+            foreach (var tag in _access.FindAccessTags(entity, items))
+                request.AccessTags.Add(tag);
+            request.AccessCached = true;
+        }
+
+        // модифицированно Citadel
+        public bool CanTravelerPassDoor(EntityUid traveler, EntityUid door)
+        {
+            if (!CanDoorOpenForPath(door))
+                return false;
+
+            if (TryComp<AirlockComponent>(door, out var airlock) && airlock.EmergencyAccess)
+                return true;
+
+            if (!_accessQuery.TryGetComponent(door, out var reader) || !reader.Enabled || reader.AccessLists.Count == 0)
+                return true;
+
+            return _access.IsAllowed(traveler, door, reader);
+        }
+
+        // модифицированно Citadel
+        private bool CanRequestPassPoly(PathRequest request, PathPoly poly)
+        {
+            if (!request.AccessCached || !_gridQuery.TryGetComponent(poly.GraphUid, out var grid))
+                return true;
+
+            var foundDoor = false;
+            foreach (var ent in _maps.GetLocalAnchoredEntities(poly.GraphUid, grid, poly.Box))
+            {
+                if (!_doorQuery.HasComponent(ent))
+                    continue;
+
+                foundDoor = true;
+                if (!CanDoorOpenForPath(ent))
+                    continue;
+
+                if (TryComp<AirlockComponent>(ent, out var airlock) && airlock.EmergencyAccess)
+                    return true;
+
+                if (!_accessQuery.TryGetComponent(ent, out var reader) || !reader.Enabled || reader.AccessLists.Count == 0)
+                    return true;
+
+                if (request.HasAccessCard && _access.IsAllowed(request.AccessTags, Array.Empty<Content.Shared.StationRecords.StationRecordKey>(), ent, reader))
+                    return true;
+            }
+
+            return !foundDoor;
+        }
+
+        // модифицированно Citadel: welded, bolted, or unpowered airlocks cannot be opened by walking up to them.
+        private bool CanDoorOpenForPath(EntityUid door)
+        {
+            if (_doorQuery.TryGetComponent(door, out var doorComp) && doorComp.State == DoorState.Welded)
+                return false;
+
+            if (TryComp<DoorBoltComponent>(door, out var bolts) && bolts.BoltsDown)
+                return false;
+
+            if (TryComp<AirlockComponent>(door, out var airlock) && !airlock.Powered)
+                return false;
+
+            return true;
         }
 
         public PathFlags GetFlags(EntityUid uid)

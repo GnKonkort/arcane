@@ -58,9 +58,14 @@ public sealed partial class PathfindingSystem
             var isClimb = (end.Data.Flags & PathfindingBreadcrumbFlag.Climb) != 0x0;
 
             // TODO: Handling power + door prying
-            // Door we should be able to open
-            if (isDoor && !isAccess && (request.Flags & PathFlags.Interact) != 0x0)
+            // Door we should be able to open.
+            // модифицированно Citadel: a door the traveler can open is not an obstacle.
+            // Locked doors stay closed to pathing when the traveler has no matching access.
+            if (isDoor && (request.Flags & PathFlags.Interact) != 0x0)
             {
+                if (request.AccessCached && !CanRequestPassPoly(request, end))
+                    return 0f;
+
                 modifier += 0.5f;
             }
             // Door we can force open one way or another

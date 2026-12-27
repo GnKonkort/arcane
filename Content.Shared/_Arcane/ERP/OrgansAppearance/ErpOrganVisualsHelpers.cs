@@ -2,6 +2,7 @@ using Content.Shared._Arcane.ERP.Preferences;
 using Content.Shared.Humanoid;
 using Content.Shared.Clothing.Components;
 using Content.Shared.Inventory;
+using Content.Shared.Tag;
 using Robust.Shared.Prototypes;
 
 namespace Content.Shared._Arcane.ERP.OrgansAppearance;
@@ -64,6 +65,28 @@ public static class ErpOrganVisualsHelpers
             AddCoveredSlotsForLayer(covered, layer);
         return covered;
     }
+
+    /// <summary>
+    /// A folded jacket stops covering the chest. Skirts and an open fly stop covering the groin.
+    /// модифицированно Citadel
+    /// </summary>
+    public static void AdjustCoverageForWornClothing(
+        EntityUid item,
+        HashSet<HumanoidVisualLayers> layers,
+        IEntityManager entities,
+        TagSystem tags)
+    {
+        if (Clothing.ErpJumpsuitDisplacement.IsPulledToWaist(item, entities))
+            layers.Remove(HumanoidVisualLayers.ErpChest);
+
+        if (tags.HasTag(item, SkirtTag))
+            layers.Remove(HumanoidVisualLayers.ErpGroin);
+
+        if (entities.System<Content.Shared._Citadel.ERP.ErpJumpsuitFlySystem>().IsFlyOpen(item))
+            layers.Remove(HumanoidVisualLayers.ErpGroin);
+    }
+
+    private static readonly ProtoId<TagPrototype> SkirtTag = "Skirt";
 
     public static void CollectCoveredLayersFromClothing(
         HideLayerClothingComponent hideLayer,

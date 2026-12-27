@@ -88,6 +88,12 @@
                                    Modulate="#F6B3C8"/>
                         </PanelContainer>
                     </BoxContainer>
+                    <!-- модифицированно Citadel -->
+                    <Button Name="ErectButton"
+                            Visible="False"
+                            HorizontalAlignment="Left"
+                            Text="{Loc erp-panel-erect-button}"
+                            ToolTip="{Loc erp-panel-erect-button-tooltip}"/>
                 </BoxContainer>
             </PanelContainer>
 

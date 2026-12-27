@@ -24,4 +24,11 @@ public sealed partial class ErpOrganVisualsComponent : Component
     /// <summary>Slots hidden when not aroused. Set from EroticOrgansComponent.HideWhenFlaccid.</summary>
     [AutoNetworkedField]
     public HashSet<string> HideWhenFlaccid { get; set; } = [];
+
+    /// <summary>
+    /// модифицированно Citadel
+    /// Manual erection from the ERP panel. The penis also erects on its own at 20% arousal.
+    /// </summary>
+    [AutoNetworkedField]
+    public bool ForceErect;
 }

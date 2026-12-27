@@ -6,6 +6,8 @@ using Content.Shared._Arcane.Body.Part;
 using Content.Shared.Tag;
 using Robust.Shared.Prototypes;
 using Content.Shared._Arcane.Silicons;
+using Content.Shared.Clothing.Components;
+using Robust.Shared.IoC;
 
 namespace Content.Shared._Arcane.ErpPanel.Requirements;
 
@@ -50,6 +52,32 @@ public sealed partial class ExposedBodyPartRequirement : InvertableErpRequiremen
             if (Part is ErpBodyPartType.Groin or ErpBodyPartType.Butt
                 && entityManager.TryGetComponent<TagComponent>(item, out var tagComp)
                 && tag.HasTag(tagComp, SkirtTag))
+                continue;
+
+            // модифицированно Citadel: a jacket pulled to the waist no longer covers the chest.
+            if (Part == ErpBodyPartType.Chest
+                && Content.Shared._Arcane.ERP.Clothing.ErpJumpsuitDisplacement.IsPulledToWaist(item, entityManager))
+                continue;
+
+            // модифицированно Citadel: an open fly uncovers the groin. The anus stays covered by the pants.
+            if (Part == ErpBodyPartType.Groin
+                && entityManager.System<Content.Shared._Citadel.ERP.ErpJumpsuitFlySystem>().IsFlyOpen(item))
+                continue;
+
+            // модифицированно Citadel: gloves never cover an ERP body part.
+            if (entityManager.TryGetComponent<ClothingComponent>(item, out var worn)
+                && worn.Slots == SlotFlags.GLOVES)
+                continue;
+
+            // модифицированно Citadel: coats, jackets, and armor vests leave groin ERP open.
+            // Only a hardsuit in the outer slot blocks it.
+            if (Part == ErpBodyPartType.Groin
+                && Content.Shared._Citadel.ERP.ErpOuterClothing.IsOuterClothing(item, entityManager)
+                && !Content.Shared._Citadel.ERP.ErpOuterClothing.BlocksGroinErp(
+                    item,
+                    entityManager,
+                    IoCManager.Resolve<IPrototypeManager>(),
+                    tag))
                 continue;
 
             if (entityManager.TryGetComponent<CondomComponent>(item, out var condom) && !condom.Full)

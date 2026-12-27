@@ -9,14 +9,14 @@ namespace Content.Shared._Arcane.ERP.Preferences;
 [Serializable, NetSerializable]
 public sealed partial class BreastBouncePreferences
 {
-    public const float DefaultBounce = 0.35f;
-    public const float DefaultSideBounce = 0.25f;
-
-    /// <summary>Current default bounce is the ceiling. The slider cannot go higher.</summary>
-    public const float MaxBounce = DefaultBounce;
-
-    /// <summary>Current default side sway is the ceiling. The slider cannot go higher.</summary>
-    public const float MaxSideBounce = DefaultSideBounce;
+    // модифицированно Citadel: default bounce is 25% and default side sway is 15%.
+    // The previous defaults stay the slider ceilings.
+    public const float MaxBounce = 0.35f;
+    public const float MaxSideBounce = 0.25f;
+    public const float DefaultBounce = MaxBounce * 0.25f;
+    public const float DefaultSideBounce = MaxSideBounce * 0.20f;
+    public const float LegacyDefaultBounce = MaxBounce;
+    public const float LegacyDefaultSideBounce = MaxSideBounce;
 
     /// <summary>Side sway at its ceiling reads as 75% of the bounce ceiling.</summary>
     public const float SideDisplayCeiling = 0.75f;
@@ -32,11 +32,11 @@ public sealed partial class BreastBouncePreferences
     [DataField]
     public bool EnabledInJumpsuit { get; set; } = true;
 
-    /// <summary>Vertical springiness while moving (0 = subtle, <see cref="MaxBounce"/> = maximum).</summary>
+    /// <summary>Vertical springiness while moving (0 = subtle, <see cref="MaxBounce"/> = maximum). Default is 25%.</summary>
     [DataField]
     public float Bounce { get; set; } = DefaultBounce;
 
-    /// <summary>Side-to-side sway while moving (0 = none, <see cref="MaxSideBounce"/> = maximum).</summary>
+    /// <summary>Side-to-side sway while moving (0 = none, <see cref="MaxSideBounce"/> = maximum). Default is 15%.</summary>
     [DataField]
     public float SideBounce { get; set; } = DefaultSideBounce;
 

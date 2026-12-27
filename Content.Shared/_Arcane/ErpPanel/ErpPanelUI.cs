@@ -28,5 +28,11 @@ public sealed partial class ErpPanelSetMultipliersMessage(float arousal, float m
     public readonly float Moaning = moaning;
 }
 
+// модифицированно Citadel
+[Serializable, NetSerializable]
+public sealed partial class ErpPanelToggleErectMessage : BoundUserInterfaceMessage
+{
+}
+
 [ByRefEvent]
 public readonly record struct ErpPanelOpenEvent(EntityUid Target);

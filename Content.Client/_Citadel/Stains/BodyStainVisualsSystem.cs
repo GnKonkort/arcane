@@ -6,6 +6,7 @@ using Robust.Client.Graphics;
 using Robust.Client.Utility;
 using Robust.Shared.ContentPack;
 using Robust.Shared.Graphics.RSI;
+using Robust.Shared.Log;
 using Robust.Shared.Utility;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.PixelFormats;
@@ -53,19 +54,24 @@ public sealed class BodyStainVisualsSystem : EntitySystem
     private readonly Dictionary<string, Image<Rgba32>?> _sheets = new();
     private readonly Dictionary<(EntityUid Uid, string Layer), StainLayerVisual> _visuals = new();
     private Image<Rgba32>? _breastStainScratch;
+    private ISawmill _sawmill = default!;
 
     public override void Initialize()
     {
         base.Initialize();
         // Breast bounce installs the current frame before this overlay clips spots to it.
         UpdatesAfter.Add(typeof(ErpBreastBounceSystem));
+        _sawmill = LogManager.GetSawmill("body.stain");
         SubscribeLocalEvent<BodyStainComponent, ComponentShutdown>(OnShutdown);
     }
 
     public override void Shutdown()
     {
         foreach (var visual in _visuals.Values)
+        {
+            LogTextureDispose("shutdown", null, null, visual.Texture);
             visual.Texture?.Dispose();
+        }
 
         _visuals.Clear();
 
@@ -275,6 +281,7 @@ public sealed class BodyStainVisualsSystem : EntitySystem
             visual.Texture = uploaded;
             visual.Key = rebuildKey;
             _sprite.LayerSetTexture((uid, sprite), stainIdx, uploaded);
+            LogTextureDispose("rebuild", uid, stainKey, previous);
             previous?.Dispose();
         }
 
@@ -573,7 +580,10 @@ public sealed class BodyStainVisualsSystem : EntitySystem
         }
 
         if (_visuals.Remove((uid, stainKey), out var visual))
+        {
+            LogTextureDispose("hide", uid, stainKey, visual.Texture);
             visual.Texture?.Dispose();
+        }
     }
 
     private void ClearLayers(EntityUid uid, SpriteComponent sprite)
@@ -597,8 +607,19 @@ public sealed class BodyStainVisualsSystem : EntitySystem
         foreach (var key in stale)
         {
             if (_visuals.Remove(key, out var visual))
+            {
+                LogTextureDispose("drop", key.Uid, key.Layer, visual.Texture);
                 visual.Texture?.Dispose();
+            }
         }
+    }
+
+    private void LogTextureDispose(string reason, EntityUid? uid, string? layer, OwnedTexture? texture)
+    {
+        if (texture == null)
+            return;
+
+        _sawmill.Debug("Dispose body stain ({0}) entity={1} layer={2} texture={3}", reason, uid, layer, texture);
     }
 
     private sealed class StainLayerVisual

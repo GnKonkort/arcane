@@ -1,10 +1,11 @@
 using Content.Shared._Arcane.ERP.Clothing;
 using Content.Shared._Arcane.ERP.OrgansAppearance;
-using Content.Shared._Arcane.ERP.Preferences;
+using Content.Shared._Citadel.ERP;
 using Content.Shared.Clothing;
 using Content.Shared.Clothing.Components;
 using Content.Shared.Humanoid;
 using Content.Shared.Inventory;
+using Content.Shared.Tag;
 
 namespace Content.Server._Arcane.ERP;
 
@@ -15,6 +16,7 @@ namespace Content.Server._Arcane.ERP;
 public sealed class EroticCoverageSystem : EntitySystem
 {
     [Dependency] private readonly InventorySystem _inventory = default!;
+    [Dependency] private readonly TagSystem _tag = default!;
 
     public override void Initialize()
     {
@@ -24,6 +26,7 @@ public sealed class EroticCoverageSystem : EntitySystem
         SubscribeLocalEvent<HumanoidAppearanceComponent, WearerMaskToggledEvent>(OnMaskToggled);
         SubscribeLocalEvent<ErpOrganVisualsComponent, ComponentStartup>(OnVisualsStartup);
         SubscribeLocalEvent<HumanoidAppearanceComponent, ErpUniformFoldedEvent>(OnUniformFolded);
+        SubscribeLocalEvent<HumanoidAppearanceComponent, ErpJumpsuitFlyChangedEvent>(OnFlyChanged);
     }
 
     private void OnEquipped(Entity<HumanoidAppearanceComponent> ent, ref ClothingDidEquippedEvent args)
@@ -39,6 +42,12 @@ public sealed class EroticCoverageSystem : EntitySystem
         => RefreshCoverage(ent);
 
     private void OnUniformFolded(Entity<HumanoidAppearanceComponent> ent, ref ErpUniformFoldedEvent args)
+    {
+        if (HasComp<ErpOrganVisualsComponent>(ent))
+            RefreshCoverage(ent);
+    }
+
+    private void OnFlyChanged(Entity<HumanoidAppearanceComponent> ent, ref ErpJumpsuitFlyChangedEvent args)
     {
         if (HasComp<ErpOrganVisualsComponent>(ent))
             RefreshCoverage(ent);
@@ -78,9 +87,8 @@ public sealed class EroticCoverageSystem : EntitySystem
                 IsHideLayerEnabled(item, hideLayer),
                 itemLayers);
 
-            // A uniform pulled down to the waist still hides the groin, not the chest.
-            if (ErpJumpsuitDisplacement.IsPulledToWaist(item, EntityManager))
-                itemLayers.Remove(HumanoidVisualLayers.ErpChest);
+            // модифицированно Citadel
+            ErpOrganVisualsHelpers.AdjustCoverageForWornClothing(item, itemLayers, EntityManager, _tag);
 
             coveredLayers.UnionWith(itemLayers);
         }

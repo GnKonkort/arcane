@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using Content.Server.NPC.Components;
 using Content.Server.NPC.Pathfinding;
+using Content.Shared.Doors.Components;
 using Content.Shared.Interaction;
 using Content.Shared.Movement.Components;
 using Content.Shared.NPC;
@@ -47,6 +48,15 @@ public sealed partial class NPCSteeringSystem
         {
             return true;
         }
+
+        // модифицированно Citadel: a closed door the NPC can open is not a stop.
+        // Otherwise steering halts at interaction range, fails the obstacle, and walks back and forth in front of the airlock.
+        if ((node.Data.Flags & PathfindingBreadcrumbFlag.Door) != 0x0 &&
+            (steering.Flags & PathFlags.Interact) != 0x0 &&
+            IsPassableDoorNode(uid, node))
+        {
+            return true;
+        }
         // Handle the case where the node is a climb, we can climb, and we are climbing.
 
         if ((node.Data.Flags & PathfindingBreadcrumbFlag.Climb) != 0x0 &&
@@ -81,6 +91,34 @@ public sealed partial class NPCSteeringSystem
 
         _entSetPool.Return(ents);
         return result;
+    }
+
+    // модифицированно Citadel
+    private bool IsPassableDoorNode(EntityUid uid, PathPoly node)
+    {
+        var ents = _entSetPool.Get();
+        _lookup.GetLocalEntitiesIntersecting(node.GraphUid, node.Box.Enlarged(-0.04f), ents, flags: LookupFlags.Static);
+        var fixtures = _fixturesQuery.GetComponent(uid);
+        var physics = _physicsQuery.GetComponent(uid);
+        var foundDoor = false;
+        var passable = true;
+
+        foreach (var intersecting in ents)
+        {
+            if (!PhysicsSystem.IsCurrentlyHardCollidable((uid, fixtures, physics), intersecting))
+                continue;
+
+            if (!HasComp<DoorComponent>(intersecting) || !_pathfindingSystem.CanTravelerPassDoor(uid, intersecting))
+            {
+                passable = false;
+                break;
+            }
+
+            foundDoor = true;
+        }
+
+        _entSetPool.Return(ents);
+        return passable && foundDoor;
     }
 
     /// <summary>

@@ -1,4 +1,6 @@
 using Content.Shared._Arcane.ERP;
+using Content.Shared._Arcane.ERP.OrgansAppearance;
+using Content.Shared._Arcane.ERP.Preferences;
 using Content.Shared._Citadel.ERP;
 using Content.Shared.Chat;
 using Content.Shared.Humanoid;
@@ -66,6 +68,8 @@ public sealed class SharedErpPanelSystem : EntitySystem
         {
             subs.Event<ErpPanelSendMessage>(OnSendMessage);
             subs.Event<ErpPanelSetMultipliersMessage>(OnSetMultipliers);
+            // модифицированно Citadel
+            subs.Event<ErpPanelToggleErectMessage>(OnToggleErect);
         });
     }
 
@@ -116,6 +120,22 @@ public sealed class SharedErpPanelSystem : EntitySystem
         entity.Comp.ArousalMultiplier = Math.Clamp(args.Arousal, 0, 300);
         entity.Comp.MoanMultiplier = Math.Clamp(args.Moaning, 0, 300);
         Dirty(entity);
+    }
+
+    // модифицированно Citadel
+    private void OnToggleErect(Entity<ErpPanelOwnerComponent> entity, ref ErpPanelToggleErectMessage args)
+    {
+        if (args.Actor != entity.Owner)
+            return;
+
+        if (!TryComp<ErpOrganVisualsComponent>(entity.Owner, out var visuals)
+            || !visuals.Organs.ContainsKey(ErpOrganSlots.Penis))
+        {
+            return;
+        }
+
+        visuals.ForceErect = !visuals.ForceErect;
+        Dirty(entity.Owner, visuals);
     }
 
     private void OnGetVerbs(

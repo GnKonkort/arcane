@@ -164,8 +164,14 @@ public sealed partial class MoveToOperator : HTNOperator, IHtnConditionalShutdow
 
         // Need to remove the planning value for execution.
         blackboard.Remove<EntityCoordinates>(NPCBlackboard.OwnerCoordinates);
-        var targetCoordinates = blackboard.GetValue<EntityCoordinates>(TargetKey);
-        var uid = blackboard.GetValue<EntityUid>(NPCBlackboard.Owner);
+
+        // модифицированно Citadel: the destination can be cleared after planning and before this task starts.
+        // A missing key used to throw and take the server down.
+        if (!blackboard.TryGetValue<EntityCoordinates>(TargetKey, out var targetCoordinates, _entManager)
+            || !blackboard.TryGetValue<EntityUid>(NPCBlackboard.Owner, out var uid, _entManager))
+        {
+            return;
+        }
 
         // Re-use the path we may have if applicable.
         var comp = _steering.Register(uid, targetCoordinates);

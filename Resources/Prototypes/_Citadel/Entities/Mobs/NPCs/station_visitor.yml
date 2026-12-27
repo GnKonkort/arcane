@@ -1,0 +1,14 @@
+# Citadel station visitor spawn marker. The visitor itself is a random humanoid.
+
+- type: entity
+  id: StationVisitorSpawner
+  name: station visitor spawner
+  suffix: Citadel
+  placement:
+    mode: SnapgridCenter
+  components:
+  - type: StationVisitorSpawner
+  - type: Sprite
+    sprite: Markers/jobs.rsi
+    state: green
+  - type: Clickable

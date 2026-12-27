@@ -1,0 +1,34 @@
+# Citadel station visitors.
+
+- type: htnCompound
+  id: StationVisitorCompound
+  branches:
+    - tasks:
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:KeyExistsPrecondition
+              key: LeaveTarget
+          operator: !type:MoveToOperator
+            targetKey: LeaveTarget
+            pathfindInPlanning: true
+            rangeKey: LeaveRange
+
+    - tasks:
+        - !type:HTNCompoundTask
+          task: FollowCompound
+          preconditions:
+            - !type:KeyExistsPrecondition
+              key: FollowTarget
+
+    - tasks:
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:KeyExistsPrecondition
+              key: TravelTarget
+          operator: !type:MoveToOperator
+            targetKey: TravelTarget
+            pathfindInPlanning: true
+
+    - tasks:
+        - !type:HTNCompoundTask
+          task: IdleCompound

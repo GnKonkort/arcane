@@ -81,25 +81,41 @@ public sealed partial class NPCSteeringSystem
             var isClimbable = (poly.Data.Flags & PathfindingBreadcrumbFlag.Climb) != 0x0;
 
             // Just walk into it stupid
-            if (isDoor && !isAccessRequired)
+            // модифицированно Citadel: a door the NPC can open is opened and waited on.
+            // Steering stops short of a bump, so walking into the airlock never happens and a Failed result repaths in place.
+            if (isDoor && (!isAccessRequired || (component.Flags & PathFlags.Interact) != 0x0))
             {
                 var doorQuery = GetEntityQuery<DoorComponent>();
+                var waitingOnDoor = false;
 
-                // ... At least if it's not a bump open.
                 foreach (var ent in obstacleEnts)
                 {
                     if (!doorQuery.TryGetComponent(ent, out var door))
                         continue;
 
-                    if (!door.BumpOpen && (component.Flags & PathFlags.Interact) != 0x0)
+                    if (!_pathfindingSystem.CanTravelerPassDoor(uid, ent))
+                        continue;
+
+                    if (door.State is DoorState.Open or DoorState.Opening)
                     {
-                        if (door.State != DoorState.Opening)
-                        {
-                            _interaction.InteractionActivate(uid, ent);
-                            return SteeringObstacleStatus.Continuing;
-                        }
+                        waitingOnDoor = true;
+                        continue;
                     }
+
+                    if ((component.Flags & PathFlags.Interact) != 0x0 &&
+                        door.State is DoorState.Closed or DoorState.Closing or DoorState.Denying)
+                    {
+                        _interaction.InteractionActivate(uid, ent);
+                        return SteeringObstacleStatus.Continuing;
+                    }
+
+                    // Bump-open doors are opened by contact once the tile is free to enter.
+                    if (door.BumpOpen)
+                        waitingOnDoor = true;
                 }
+
+                if (waitingOnDoor)
+                    return SteeringObstacleStatus.Continuing;
 
                 // If we get to here then didn't succeed for reasons.
             }

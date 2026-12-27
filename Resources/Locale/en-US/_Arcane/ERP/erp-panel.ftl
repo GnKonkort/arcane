@@ -5,6 +5,10 @@ erp-panel-title = Interaction Panel
 erp-panel-header = Interacting with { $target }
 erp-panel-target-label = Target
 erp-panel-arousal-level = Your arousal
+# модифицированно Citadel
+erp-panel-erect-button = Raise penis
+erp-panel-erect-button-lower = Lower penis
+erp-panel-erect-button-tooltip = Raises the penis by hand. It also rises on its own at 20% arousal.
 
 erp-panel-settings-title = Interaction Modifiers
 erp-panel-hide-modifiers = Hide

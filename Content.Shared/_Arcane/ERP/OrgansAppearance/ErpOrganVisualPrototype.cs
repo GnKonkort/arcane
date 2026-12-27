@@ -8,13 +8,13 @@ public enum ErpStateMode : byte
     Variant,
     /// <summary>State name = SizeStates[clamp(cfg.Size - 1, 0, len - 1)].</summary>
     SizeIndexed,
-    /// <summary>State name = FlaccidState when phase below Aroused, otherwise ArousalStates[phase].</summary>
+    /// <summary>State name = FlaccidState when phase below Interested, otherwise ArousalStates[phase].</summary>
     Arousal,
     /// <summary>State name is always FixedState.</summary>
     Fixed,
     /// <summary>State name = cfg.Size.ToString() for numbered RSI states like "1", "2", …</summary>
     SizeString,
-    /// <summary>FlaccidState when phase below Aroused, otherwise SizeStates[clamp(cfg.Size - 1, 0, len - 1)].</summary>
+    /// <summary>FlaccidState when phase below Interested, otherwise SizeStates[clamp(cfg.Size - 1, 0, len - 1)].</summary>
     SizeIndexedArousal,
 }
 
@@ -53,7 +53,7 @@ public sealed partial class ErpOrganVisualPrototype : IPrototype
     [DataField]
     public List<string> SizeStates = [];
 
-    /// <summary>State used when arousal phase is below Aroused in Arousal mode.</summary>
+    /// <summary>State used when arousal phase is below Interested in Arousal mode.</summary>
     [DataField]
     public string FlaccidState = "flaccid";
 

@@ -64,7 +64,7 @@ public sealed class ErpJumpsuitBreastStretchSystem : EntitySystem
     private readonly MemoryContentRoot _memoryRoot = new();
     private bool _rootMounted;
 
-    private const int StretchGenVersion = 19;
+    private const int StretchGenVersion = 21;
     private readonly Dictionary<(string rsi, string state, string breastRsi, int size, string species, Sex sex, int gen), ResPath> _rsiCache = new();
 
     public override void Initialize()
@@ -178,10 +178,12 @@ public sealed class ErpJumpsuitBreastStretchSystem : EntitySystem
         var sex = humanoid?.Sex ?? Sex.Female;
         var breastRsi = ResolveBreastRsi(species);
         var breastOnly = slot == ErpJumpsuitDisplacement.UndershirtSlot;
-        var cacheKey = (rsiPath, state, breastRsi, breastSize, species, sex, StretchGenVersion + (breastOnly ? 1000 : 0));
+        // модифицированно Citadel: outer coats keep their authored holes, including an open front.
+        var outer = slot == "outerClothing";
+        var cacheKey = (rsiPath, state, breastRsi, breastSize, species, sex, StretchGenVersion + (breastOnly ? 1000 : 0) + (outer ? 2000 : 0));
         if (!_rsiCache.TryGetValue(cacheKey, out var generatedPath))
         {
-            if (!TryBuildGeneratedRsi(rsiPath, state, breastRsi, breastSize, species, sex, breastOnly, out generatedPath))
+            if (!TryBuildGeneratedRsi(rsiPath, state, breastRsi, breastSize, species, sex, breastOnly, outer, out generatedPath))
                 return;
 
             _rsiCache[cacheKey] = generatedPath;
@@ -301,6 +303,17 @@ public sealed class ErpJumpsuitBreastStretchSystem : EntitySystem
         out string slot,
         out HashSet<string> layerKeys)
     {
+        // модифицированно Citadel: a coat, jacket, or suit whose name is not armor
+        // or a hardsuit is the visible chest layer and stretches with the breasts.
+        if (_inventory.TryGetSlotEntity(uid, "outerClothing", out var outer) &&
+            Content.Shared._Citadel.ERP.ErpOuterClothing.AllowsBreastMotion(outer.Value, EntityManager, _proto) &&
+            slots.VisualLayerKeys.TryGetValue("outerClothing", out layerKeys!) &&
+            layerKeys.Count > 0)
+        {
+            slot = "outerClothing";
+            return true;
+        }
+
         // Folded uniforms only cover the waist and legs. Stretching that cloth
         // would paint suit pixels back onto the bare chest.
         if (!IsJumpsuitPulledToWaist(uid) &&
@@ -489,6 +502,7 @@ public sealed class ErpJumpsuitBreastStretchSystem : EntitySystem
         string species,
         Sex sex,
         bool breastOnly,
+        bool outer,
         out ResPath generatedRsiPath)
     {
         generatedRsiPath = default;
@@ -521,15 +535,24 @@ public sealed class ErpJumpsuitBreastStretchSystem : EntitySystem
         if (!breastOnly)
             KeepBareLegsUncovered(bodySilhouette, clothingSource, species, sex);
 
+        // A coat does not cover the whole body. Filling those holes paints the coat
+        // into an open front and onto bare arms, the same way a jumpskirt used to
+        // paint uniform colour onto bare legs.
+        if (outer)
+            KeepOriginalCoverageOnly(bodySilhouette, clothingSource);
+
         using var bodyClothing = clothingSource.Clone();
         ExpandClothingOverSilhouette(bodyClothing, bodySilhouette, breast: null);
 
         using var fullClothing = clothingSource.Clone();
         using var fullSilhouette = bodySilhouette.Clone();
-        OrAlphaInto(fullSilhouette, breast);
+        // An open coat must keep the chest opening. Adding the breast mask would
+        // paint coat colour into that hole.
+        if (!outer)
+            OrAlphaInto(fullSilhouette, breast);
         // Bras already draw their own cups. Moving a jumpsuit outline onto the
         // breast would flatten those cups into a solid plate.
-        ExpandClothingOverSilhouette(fullClothing, fullSilhouette, breastOnly ? null : breast);
+        ExpandClothingOverSilhouette(fullClothing, fullSilhouette, breastOnly || outer ? null : breast);
 
         // Breast cloth lives on the overlay. The body sheet keeps the torso cloth so a
         // small sway does not open a hole through to skin.
@@ -539,15 +562,15 @@ public sealed class ErpJumpsuitBreastStretchSystem : EntitySystem
         // is the only cloth drawn on the breast when the bra is translucent.
         var sheerBra = breastOnly && BreastCoverIsSheer(clothingSource, breast);
         if (!sheerBra)
-            FillClearedWithBodyCloth(bodyClothing, clothingSource, bodySilhouette, breast);
-        if (!breastOnly)
+            FillClearedWithBodyCloth(bodyClothing, clothingSource, bodySilhouette, breast, outer);
+        if (!breastOnly && !outer)
             FillBodyEdgeOutsideSpan(bodyClothing, bodySilhouette);
 
         // Overlay cloth must occupy exactly the breast pixels, including after the
         // jumpsuit comes off and the undershirt becomes the covering layer.
-        FitOverlayToBreast(breastOverlay, breast, fullClothing);
+        FitOverlayToBreast(breastOverlay, breast, fullClothing, outer ? clothingSource : null);
 
-        var id = HashCode.Combine(rsiPath, state, breastRsiPath, size, species, sex, StretchGenVersion, breastOnly).ToString("x8");
+        var id = HashCode.Combine(HashCode.Combine(rsiPath, state, breastRsiPath, size, species, sex, StretchGenVersion, breastOnly), outer).ToString("x8");
         var folderRel = new ResPath($"Textures/_Arcane/ERP/Generated/jumpsuit-stretch/{id}.rsi");
         var metaRel = folderRel / "meta.json";
         var bodyPngRel = folderRel / $"{BodyStateName}.png";
@@ -649,7 +672,8 @@ public sealed class ErpJumpsuitBreastStretchSystem : EntitySystem
         Image<Rgba32> bodyClothing,
         Image<Rgba32> clothingSource,
         Image<Rgba32> bodySilhouette,
-        Image<Rgba32> breast)
+        Image<Rgba32> breast,
+        bool outer)
     {
         var w = Math.Min(bodyClothing.Width, Math.Min(clothingSource.Width, breast.Width));
         var h = Math.Min(bodyClothing.Height, Math.Min(clothingSource.Height, breast.Height));
@@ -663,6 +687,10 @@ public sealed class ErpJumpsuitBreastStretchSystem : EntitySystem
         for (var x = 0; x < w; x++)
         {
             if (mask[y * breast.Width + x].A < AlphaThreshold)
+                continue;
+
+            // An open coat leaves the breast uncovered. Do not invent coat pixels there.
+            if (outer && cloth[y * clothingSource.Width + x].A < AlphaThreshold)
                 continue;
 
             var idx = y * destW + x;
@@ -750,13 +778,18 @@ public sealed class ErpJumpsuitBreastStretchSystem : EntitySystem
     /// The breast overlay uses the breast sprite as its mask: every breast pixel
     /// is cloth, and nothing is drawn outside that sprite.
     /// </summary>
-    private static void FitOverlayToBreast(Image<Rgba32> overlay, Image<Rgba32> breast, Image<Rgba32> clothing)
+    private static void FitOverlayToBreast(
+        Image<Rgba32> overlay,
+        Image<Rgba32> breast,
+        Image<Rgba32> clothing,
+        Image<Rgba32>? originalCoverage = null)
     {
         var w = Math.Min(overlay.Width, breast.Width);
         var h = Math.Min(overlay.Height, breast.Height);
         var dest = overlay.GetPixelSpan();
         var mask = breast.GetPixelSpan();
         var cloth = clothing.GetPixelSpan();
+        var original = originalCoverage != null ? originalCoverage.GetPixelSpan() : default;
         var destW = overlay.Width;
         var pending = new List<(int idx, Rgba32 color)>();
 
@@ -772,6 +805,13 @@ public sealed class ErpJumpsuitBreastStretchSystem : EntitySystem
             }
 
             if (dest[idx].A != 0)
+                continue;
+
+            // Keep an open coat open: do not grow cloth into pixels the coat never covered.
+            if (originalCoverage != null &&
+                x < originalCoverage.Width &&
+                y < originalCoverage.Height &&
+                original[y * originalCoverage.Width + x].A < AlphaThreshold)
                 continue;
 
             var sample = x < clothing.Width && y < clothing.Height
@@ -819,6 +859,24 @@ public sealed class ErpJumpsuitBreastStretchSystem : EntitySystem
     /// Drop leg and foot pixels the original uniform does not cover. Pants stay
     /// in the silhouette because the authored sprite already covers them.
     /// </summary>
+    // модифицированно Citadel
+    private static void KeepOriginalCoverageOnly(Image<Rgba32> silhouette, Image<Rgba32> clothing)
+    {
+        var w = Math.Min(silhouette.Width, clothing.Width);
+        var h = Math.Min(silhouette.Height, clothing.Height);
+        var sil = silhouette.GetPixelSpan();
+        var cloth = clothing.GetPixelSpan();
+
+        for (var y = 0; y < h; y++)
+        for (var x = 0; x < w; x++)
+        {
+            if (cloth[y * clothing.Width + x].A >= AlphaThreshold)
+                continue;
+
+            sil[y * silhouette.Width + x] = default;
+        }
+    }
+
     private void KeepBareLegsUncovered(
         Image<Rgba32> silhouette,
         Image<Rgba32> clothing,
