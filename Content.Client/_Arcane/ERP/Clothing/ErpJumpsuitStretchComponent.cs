@@ -24,4 +24,9 @@ public sealed partial class ErpJumpsuitStretchComponent : Component
 
     /// <summary>Generated RSI with the stretched suit state equipped.</summary>
     public ResPath? GeneratedRsiPath;
+
+    /// <summary>
+    /// The cloth over the breasts is translucent, so the breast sprite stays visible under it.
+    /// </summary>
+    public bool SheerBreastCover;
 }

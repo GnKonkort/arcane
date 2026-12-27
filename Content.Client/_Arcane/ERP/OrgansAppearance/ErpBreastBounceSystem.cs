@@ -100,11 +100,20 @@ public sealed class ErpBreastBounceSystem : EntitySystem
                 continue;
             }
 
+            // Opaque cloth hides the breast sprite. A sheer bra has to leave it
+            // visible, otherwise the cups sit on a flat chest.
+            var breastsCovered = visuals.CoveredSlots.Contains(ErpOrganSlots.Breasts);
+            var sheerCover = breastsCovered && _jumpsuitStretch.ShowsBreastsUnderCover(uid);
+            if (breastsCovered && !sheerCover)
+                HideNudeBreastLayers(uid, sprite);
+
             var bounce = BreastBouncePreferences.Normalize(visuals.BreastBounce);
             var wornMultiplier = GetWornBounceMultiplier(uid);
             if (!bounce.Enabled || wornMultiplier <= 0.001f)
             {
                 ClearEntity(uid, sprite);
+                if (sheerCover)
+                    ShowSheerBreastUnderlay(uid, sprite);
                 continue;
             }
 
@@ -115,6 +124,8 @@ public sealed class ErpBreastBounceSystem : EntitySystem
             if (!TryResolveBounceLayerKeys(uid, sprite, visuals, bounce, _layerKeyScratch, out var jumpsuitMode))
             {
                 ClearEntity(uid, sprite);
+                if (sheerCover)
+                    ShowSheerBreastUnderlay(uid, sprite);
                 continue;
             }
 
@@ -235,6 +246,11 @@ public sealed class ErpBreastBounceSystem : EntitySystem
                     lieAmount,
                     sag);
             }
+
+            if (breastsCovered && !sheerCover)
+                HideNudeBreastLayers(uid, sprite);
+            else if (sheerCover)
+                FollowSheerBreast(uid, sprite, state, sideView, breastDir, floorPose, lieAmount, sideAmt, sag);
         }
 
         _staleScratch.Clear();
@@ -341,7 +357,7 @@ public sealed class ErpBreastBounceSystem : EntitySystem
             {
                 RestoreMeshLayer(uid, sprite, oldIdx, state);
                 ResetLayer(uid, sprite, oldIdx);
-                _sprite.LayerSetVisible((uid, sprite), oldIdx, true);
+                RestoreLayerVisibility(uid, sprite, oldKey, oldIdx);
             }
 
             HideSplitLayers(uid, sprite, state.JumpsuitMode);
@@ -1197,11 +1213,79 @@ public sealed class ErpBreastBounceSystem : EntitySystem
 
             RestoreMeshLayer(uid, sprite, idx, state);
             ResetLayer(uid, sprite, idx);
-            _sprite.LayerSetVisible((uid, sprite), idx, true);
+            RestoreLayerVisibility(uid, sprite, key, idx);
         }
 
         RemoveSplitLayers(uid, sprite);
         state.SplitActive = false;
+    }
+
+    private void HideNudeBreastLayers(EntityUid uid, SpriteComponent sprite)
+    {
+        HideMappedLayer(uid, sprite, BreastLayerKey);
+        HideMappedLayer(uid, sprite, BreastLeftLayerKey);
+        HideMappedLayer(uid, sprite, BreastRightLayerKey);
+    }
+
+    private void RestoreLayerVisibility(EntityUid uid, SpriteComponent sprite, string key, int layerIdx)
+    {
+        var covered = TryComp<ErpOrganVisualsComponent>(uid, out var visuals) &&
+                      visuals.CoveredSlots.Contains(ErpOrganSlots.Breasts);
+        var sheer = covered && _jumpsuitStretch.ShowsBreastsUnderCover(uid);
+        var nudeBreast = key == BreastLayerKey ||
+                         key == BreastLeftLayerKey ||
+                         key == BreastRightLayerKey;
+        _sprite.LayerSetVisible((uid, sprite), layerIdx, nudeBreast ? !covered || sheer : covered);
+    }
+
+    private void ShowSheerBreastUnderlay(EntityUid uid, SpriteComponent sprite)
+    {
+        if (!_sprite.LayerMapTryGet((uid, sprite), BreastLayerKey, out var idx, false))
+            return;
+
+        HideMappedLayer(uid, sprite, BreastLeftLayerKey);
+        HideMappedLayer(uid, sprite, BreastRightLayerKey);
+        ResetLayer(uid, sprite, idx);
+        _sprite.LayerSetVisible((uid, sprite), idx, true);
+    }
+
+    /// <summary>
+    /// The sheer bra overlay sways on its own layer. The breast under it uses the
+    /// same cloth motion so the cups stay on the breast.
+    /// </summary>
+    private void FollowSheerBreast(
+        EntityUid uid,
+        SpriteComponent sprite,
+        EntityBounceState state,
+        bool sideView,
+        RsiDirection dir,
+        Vector2 floorPose,
+        float lieAmount,
+        float sideAmt,
+        float sag)
+    {
+        if (!_sprite.LayerMapTryGet((uid, sprite), BreastLayerKey, out var idx, false))
+            return;
+
+        HideMappedLayer(uid, sprite, BreastLeftLayerKey);
+        HideMappedLayer(uid, sprite, BreastRightLayerKey);
+        _sprite.LayerSetVisible((uid, sprite), idx, true);
+
+        var rest = floorPose * sag;
+        var sim = sideView ? state.Sim : AverageSim(state);
+        ApplyVisual(
+            uid,
+            sprite,
+            idx,
+            sim,
+            rest,
+            sideView,
+            sideAmt,
+            jumpsuitMode: true,
+            dir,
+            floorPose,
+            lieAmount,
+            dir == RsiDirection.South ? state.SouthSway : 0f);
     }
 
     private static void DisposeMesh(EntityBounceState state)

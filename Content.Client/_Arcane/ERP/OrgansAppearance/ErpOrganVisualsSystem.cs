@@ -104,8 +104,11 @@ public sealed class ErpOrganVisualsSystem : EntitySystem
         visuals.HideWhenFlaccid = GetPreviewHideWhenFlaccid(uid);
 
         ApplyOrganLayers((uid, visuals), humanoid, sprite, phase);
+        EntityManager.System<Content.Client._Arcane.ERP.Clothing.ErpJumpsuitBreastStretchSystem>()
+            .TryApply(uid);
         EntityManager.System<Content.Client._Arcane.DirectionalLayering.DirectionalLayeringSystem>()
             .ReapplyAfterOrganLayers(uid);
+        ApplyOrganLayers((uid, visuals), humanoid, sprite, phase);
     }
 
     private void OnPreviewProfileLoaded(Entity<HumanoidAppearanceComponent> ent, ref HumanoidProfileLoadedEvent args)
@@ -178,6 +181,10 @@ public sealed class ErpOrganVisualsSystem : EntitySystem
 
     private void OnPreviewUniformFolded(Entity<HumanoidAppearanceComponent> ent, ref ErpUniformFoldedEvent args)
     {
+        // One directed handler owns this event. Stretch refresh has to ride along here.
+        EntityManager.System<Content.Client._Arcane.ERP.Clothing.ErpJumpsuitBreastStretchSystem>()
+            .TryApply(ent.Owner);
+
         if (!IsClientSide(ent) ||
             !_previewPrefs.ContainsKey(ent) ||
             !TryComp<ErpOrganVisualsComponent>(ent, out var visuals) ||
@@ -266,7 +273,16 @@ public sealed class ErpOrganVisualsSystem : EntitySystem
 
             var rsiPath = proto.Rsi;
             var stateName = ResolveStateName(proto, cfg, phase);
-            var visible = !ent.Comp.CoveredSlots.Contains(slotId)
+            var covered = ent.Comp.CoveredSlots.Contains(slotId);
+            if (slotId == ErpOrganSlots.Breasts &&
+                covered &&
+                EntityManager.System<Content.Client._Arcane.ERP.Clothing.ErpJumpsuitBreastStretchSystem>()
+                    .ShowsBreastsUnderCover(ent.Owner))
+            {
+                covered = false;
+            }
+
+            var visible = !covered
                           && (!ent.Comp.HideWhenFlaccid.Contains(slotId) || phase >= ArousalPhase.Aroused);
             var color = cfg.Color ?? humanoid?.SkinColor ?? Color.FromHex("#C0967F");
 

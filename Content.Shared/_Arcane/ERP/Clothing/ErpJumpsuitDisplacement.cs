@@ -29,12 +29,21 @@ public static class ErpJumpsuitDisplacement
 
     /// <summary>
     /// Foldable uniforms can be pulled down to the waist. The folded sprite no longer covers the chest.
+    /// The equipped prefix is checked as well as <see cref="FoldableComponent.IsFolded"/>,
+    /// because clothing visuals can refresh before the fold state has synced.
     /// </summary>
     public static bool IsPulledToWaist(EntityUid uid, IEntityManager entities)
     {
-        return entities.TryGetComponent(uid, out FoldableClothingComponent? _) &&
-               entities.TryGetComponent(uid, out FoldableComponent? fold) &&
-               fold.IsFolded;
+        if (!entities.TryGetComponent(uid, out FoldableClothingComponent? foldable))
+            return false;
+
+        if (entities.TryGetComponent(uid, out FoldableComponent? fold) && fold.IsFolded)
+            return true;
+
+        // Prefix is applied in the same clothing update that swaps in the waist-down sprite.
+        return !string.IsNullOrEmpty(foldable.FoldedEquippedPrefix) &&
+               entities.TryGetComponent(uid, out ClothingComponent? clothing) &&
+               clothing.EquippedPrefix == foldable.FoldedEquippedPrefix;
     }
 }
 
