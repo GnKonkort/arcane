@@ -378,6 +378,8 @@
   # </Goobstation>
   # Arcane-start
   - type: Mood
+  # Arcane: reagents settle on the body and wash off in a shower.
+  - type: BodyStain
   # Arcane-end
 
 - type: entity

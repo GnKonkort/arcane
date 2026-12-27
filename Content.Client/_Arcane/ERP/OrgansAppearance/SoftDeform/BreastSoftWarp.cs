@@ -62,6 +62,50 @@ internal static class BreastSoftWarp
         FillHoles(destSpan, envelope, dir);
     }
 
+    /// <summary>
+    /// Warps one already extracted 32×32 frame with the same mesh as <see cref="Warp"/>.
+    /// </summary>
+    public static void WarpFrame(
+        Image<Rgba32> frame,
+        RsiDirection dir,
+        in BreastSoftEnvelope envelope,
+        in BreastSoftPose pose,
+        Image<Rgba32> dest)
+    {
+        var sheetSpan = frame.GetPixelSpan();
+        var destSpan = dest.GetPixelSpan();
+        var positions = new Vector2[VertexStride * VertexStride];
+        for (var vy = 0; vy <= FrameSize; vy++)
+        {
+            for (var vx = 0; vx <= FrameSize; vx++)
+            {
+                Displacement(envelope, pose, dir, vx, vy, out var dx, out var dy);
+                positions[vy * VertexStride + vx] = new Vector2(vx + dx, vy + dy);
+            }
+        }
+
+        destSpan.Clear();
+
+        for (var y = 0; y < FrameSize; y++)
+        {
+            for (var x = 0; x < FrameSize; x++)
+            {
+                var i00 = y * VertexStride + x;
+                var i10 = i00 + 1;
+                var i01 = i00 + VertexStride;
+                var i11 = i01 + 1;
+                Raster(sheetSpan, FrameSize, 0, 0, destSpan,
+                    positions[i00], positions[i10], positions[i01],
+                    new Vector2(x, y), new Vector2(x + 1, y), new Vector2(x, y + 1));
+                Raster(sheetSpan, FrameSize, 0, 0, destSpan,
+                    positions[i10], positions[i11], positions[i01],
+                    new Vector2(x + 1, y), new Vector2(x + 1, y + 1), new Vector2(x, y + 1));
+            }
+        }
+
+        FillHoles(destSpan, envelope, dir);
+    }
+
     private static void FillHoles(Span<Rgba32> dest, in BreastSoftEnvelope envelope, RsiDirection dir)
     {
         var filled = new Rgba32[FrameSize * FrameSize];

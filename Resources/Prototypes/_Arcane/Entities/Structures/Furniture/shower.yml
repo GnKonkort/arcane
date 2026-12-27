@@ -1,14 +1,73 @@
 - type: entity
-  parent: SinkStemlessWater
+  parent: BaseStructure
   id: Shower
   name: shower
+  description: Pours water onto the floor. Stand under it to wash off.
   components:
   - type: Sprite
-    sprite: _RMC14/Structures/Furniture/shower.rsi
+    sprite: _Arcane/Structures/Furniture/shower.rsi
+    drawdepth: WallMountedItems
     layers:
-      - state: icon
+      - state: base
   - type: Icon
-    sprite: _RMC14/Structures/Furniture/shower.rsi
-    state: icon
-  - type: SolutionContainerVisuals
-    maxFillLevels: 0
+    sprite: _Arcane/Structures/Furniture/shower.rsi
+    state: base
+  - type: Fixtures
+    fixtures:
+      fix1:
+        shape:
+          !type:PhysShapeCircle
+          radius: 0.2
+        hard: false
+        density: 60
+        mask:
+        - MachineMask
+  - type: InteractionOutline
+  - type: Anchorable
+  - type: Rotatable
+  - type: AmbientSound
+    enabled: false
+    volume: -4
+    range: 7
+    sound:
+      path: /Audio/_Arcane/Ambience/shower.ogg
+  - type: Shower
+    pourAmount: 0.45
+    pourInterval: 1
+    maxPuddleVolume: 5
+  - type: Damageable
+    damageContainer: Inorganic
+    damageModifierSet: Metallic
+  - type: Destructible
+    thresholds:
+    - trigger:
+        !type:DamageTrigger
+        damage: 50
+      behaviors:
+      - !type:DoActsBehavior
+        acts: [ "Destruction" ]
+
+- type: entity
+  id: ShowerWater
+  categories: [ HideSpawnMenu ]
+  components:
+  - type: Transform
+  - type: Sprite
+    sprite: _Arcane/Structures/Furniture/shower.rsi
+    drawdepth: OverMobs
+    layers:
+      - state: water
+
+- type: entity
+  id: ShowerSteam
+  categories: [ HideSpawnMenu ]
+  components:
+  - type: TimedDespawn
+    lifetime: 1.45
+  - type: Transform
+    noRot: true
+  - type: Sprite
+    sprite: _Arcane/Structures/Furniture/shower.rsi
+    drawdepth: Effects
+    layers:
+      - state: steam

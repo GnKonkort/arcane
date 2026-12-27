@@ -748,6 +748,8 @@ public sealed class ErpBreastBounceSystem : EntitySystem
             cleavage = envelope.CleavageX;
         }
 
+        state.LastCleavage = cleavage;
+
         state.SplitLeftImage ??= new Image<Rgba32>(BreastSoftWarp.FrameSize, BreastSoftWarp.FrameSize);
         state.SplitRightImage ??= new Image<Rgba32>(BreastSoftWarp.FrameSize, BreastSoftWarp.FrameSize);
         SplitSouthFrame(frameSource, cleavage, state.SplitLeftImage, state.SplitRightImage);
@@ -950,6 +952,10 @@ public sealed class ErpBreastBounceSystem : EntitySystem
             envelope = envelope.Expanded(0.6f);
 
         state.WarpImage ??= new Image<Rgba32>(BreastSoftWarp.FrameSize, BreastSoftWarp.FrameSize);
+        state.LastPose = pose;
+        state.LastDir = dir;
+        state.LastEnvelope = envelope;
+        state.HasWarpPose = true;
         BreastSoftWarp.Warp(sheet, dir, envelope, pose, state.WarpImage);
 
         var poseKey = HashCode.Combine(
@@ -1202,6 +1208,7 @@ public sealed class ErpBreastBounceSystem : EntitySystem
         state.WarpTexture = null;
         state.MeshActive = false;
         state.LastPoseKey = 0;
+        state.HasWarpPose = false;
     }
 
     private void RestoreLayers(EntityUid uid, SpriteComponent sprite, EntityBounceState state)
@@ -1307,6 +1314,13 @@ public sealed class ErpBreastBounceSystem : EntitySystem
         state.SplitLeftImage = null;
         state.SplitRightImage?.Dispose();
         state.SplitRightImage = null;
+        state.StainWarpImage?.Dispose();
+        state.StainWarpImage = null;
+        state.StainSplitLeft?.Dispose();
+        state.StainSplitLeft = null;
+        state.StainSplitRight?.Dispose();
+        state.StainSplitRight = null;
+        state.HasWarpPose = false;
         state.SplitActive = false;
         state.LastSplitKey = 0;
     }
@@ -1421,6 +1435,102 @@ public sealed class ErpBreastBounceSystem : EntitySystem
 
         return state;
     }
+
+    /// <summary>
+    /// CPU copy of the breast frame currently on screen, including bounce warp and the south split.
+    /// The caller must not dispose the returned image.
+    /// </summary>
+    public bool TryGetDrawnBreastFrame(
+        EntityUid uid,
+        string layerKey,
+        out Image<Rgba32>? frame,
+        out int poseKey)
+    {
+        frame = null;
+        poseKey = 0;
+        if (!_states.TryGetValue(uid, out var state))
+            return false;
+
+        if (layerKey == BreastLeftLayerKey && state.SplitActive && state.SplitLeftImage != null)
+        {
+            frame = state.SplitLeftImage;
+            poseKey = state.LastSplitKey;
+            return true;
+        }
+
+        if (layerKey == BreastRightLayerKey && state.SplitActive && state.SplitRightImage != null)
+        {
+            frame = state.SplitRightImage;
+            poseKey = state.LastSplitKey ^ 1;
+            return true;
+        }
+
+        if (layerKey == BreastLayerKey && state.MeshActive && !state.SplitActive && state.WarpImage != null)
+        {
+            frame = state.WarpImage;
+            poseKey = state.LastPoseKey;
+            return true;
+        }
+
+        return false;
+    }
+
+    public bool TryGetBreastRestRsi(EntityUid uid, out ResPath rsi, out string stateName)
+    {
+        rsi = default;
+        stateName = string.Empty;
+        if (!_states.TryGetValue(uid, out var state) || state.SourceState == null)
+            return false;
+
+        rsi = state.SourceRsi;
+        stateName = state.SourceState;
+        return true;
+    }
+
+    /// <summary>
+    /// Warps a rest-frame stain with the breast pose currently on screen.
+    /// Returns false when the breast is drawn from its RSI and needs no warp.
+    /// </summary>
+    public bool TryWarpBreastStain(
+        EntityUid uid,
+        string layerKey,
+        Image<Rgba32> restFrame,
+        Image<Rgba32> dest,
+        out int poseKey)
+    {
+        poseKey = 0;
+        if (!_states.TryGetValue(uid, out var state) || !state.MeshActive || !state.HasWarpPose)
+            return false;
+
+        if (restFrame.Width != BreastSoftWarp.FrameSize || restFrame.Height != BreastSoftWarp.FrameSize)
+            return false;
+
+        state.StainWarpImage ??= new Image<Rgba32>(BreastSoftWarp.FrameSize, BreastSoftWarp.FrameSize);
+        BreastSoftWarp.WarpFrame(restFrame, state.LastDir, state.LastEnvelope, state.LastPose, state.StainWarpImage);
+
+        if (state.SplitActive && (layerKey == BreastLeftLayerKey || layerKey == BreastRightLayerKey))
+        {
+            state.StainSplitLeft ??= new Image<Rgba32>(BreastSoftWarp.FrameSize, BreastSoftWarp.FrameSize);
+            state.StainSplitRight ??= new Image<Rgba32>(BreastSoftWarp.FrameSize, BreastSoftWarp.FrameSize);
+            SplitSouthFrame(state.StainWarpImage, state.LastCleavage, state.StainSplitLeft, state.StainSplitRight);
+            var half = layerKey == BreastLeftLayerKey ? state.StainSplitLeft : state.StainSplitRight;
+            CopyFrame(half, dest);
+            poseKey = state.LastSplitKey ^ (layerKey == BreastRightLayerKey ? 1 : 0);
+            return true;
+        }
+
+        if (layerKey != BreastLayerKey || state.SplitActive)
+            return false;
+
+        CopyFrame(state.StainWarpImage, dest);
+        poseKey = state.LastPoseKey;
+        return true;
+    }
+
+    private static void CopyFrame(Image<Rgba32> source, Image<Rgba32> dest)
+    {
+        source.GetPixelSpan().CopyTo(dest.GetPixelSpan());
+    }
 }
 
 internal sealed class EntityBounceState
@@ -1460,6 +1570,14 @@ internal sealed class EntityBounceState
     public OwnedTexture? PendingSplitDisposeRight;
     public Image<Rgba32>? SplitLeftImage;
     public Image<Rgba32>? SplitRightImage;
+    public Image<Rgba32>? StainWarpImage;
+    public Image<Rgba32>? StainSplitLeft;
+    public Image<Rgba32>? StainSplitRight;
+    public BreastSoftPose LastPose;
+    public BreastSoftEnvelope LastEnvelope;
+    public RsiDirection LastDir;
+    public float LastCleavage = 15f;
+    public bool HasWarpPose;
 }
 
 internal sealed class BreastPhysicsSim
