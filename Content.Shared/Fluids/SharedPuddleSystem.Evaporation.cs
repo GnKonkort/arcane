@@ -41,6 +41,15 @@ public abstract partial class SharedPuddleSystem
         var curTime = _timing.CurTime;
         while (query.MoveNext(out var uid, out var evaporation, out var puddle))
         {
+            // Detached puddles are outside the client's visible set. Evaporating them
+            // here can finish the puddle and spawn a sparkle onto a detached parent,
+            // which trips the debug transform assert.
+            if (TerminatingOrDeleted(uid) ||
+                (MetaData(uid).Flags & MetaDataFlags.Detached) != 0)
+            {
+                continue;
+            }
+
             if (evaporation.NextTick > curTime)
                 continue;
 
@@ -73,7 +82,8 @@ public abstract partial class SharedPuddleSystem
             if (puddleSolution.Volume == FixedPoint2.Zero)
             {
                 // Spawn a *sparkle*
-                SpawnAttachedTo(evaporation.EvaporationEffect, Transform(uid).Coordinates);
+                if ((MetaData(uid).Flags & MetaDataFlags.Detached) == 0)
+                    SpawnAttachedTo(evaporation.EvaporationEffect, Transform(uid).Coordinates);
                 PredictedQueueDel(uid);
             }
 
