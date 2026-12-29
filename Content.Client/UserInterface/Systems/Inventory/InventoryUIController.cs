@@ -496,6 +496,7 @@ public sealed class InventoryUIController : UIController, IOnStateEntered<Gamepl
         }
 
         _sprite.CopySprite((held.Value, sprite), (hoverEntity, hoverSprite));
+        _entities.EventBus.RaiseEvent(EventSource.Local, new Content.Shared._Citadel.Sprite.SpriteCopiedEvent(hoverEntity)); // модифицированно Citadel
         _sprite.SetColor((hoverEntity, hoverSprite), fits ? new Color(0, 255, 0, 127) : new Color(255, 0, 0, 127));
 
         control.HoverSpriteView.SetEntity(hoverEntity);

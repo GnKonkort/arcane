@@ -1,6 +1,7 @@
 using System.Numerics;
 using Content.Client._Funkystation.Outline; // Goob
 using Content.Client.CombatMode;
+using Content.Shared._Citadel.Sprite; // модифицированно Citadel
 using Content.Client.Gameplay;
 using Content.Client.Graphics;
 using Content.Client.Outline;
@@ -253,6 +254,7 @@ public sealed partial class DragDropSystem : SharedDragDropSystem
             _dragShadow = EntityManager.SpawnEntity("dragshadow", mousePos);
             var dragSprite = Comp<SpriteComponent>(_dragShadow.Value);
             _sprite.CopySprite((_draggedEntity.Value, draggedSprite), (_dragShadow.Value, dragSprite));
+            RaiseLocalEvent(new SpriteCopiedEvent(_dragShadow.Value)); // модифицированно Citadel
             dragSprite.RenderOrder = EntityManager.CurrentTick.Value;
             _sprite.SetColor((_dragShadow.Value, dragSprite), dragSprite.Color.WithAlpha(0.7f));
             // keep it on top of everything

@@ -57,6 +57,7 @@ public enum NanoChatUiMessageType : byte
     DeleteChat,
     ToggleMute,
     ToggleListNumber,
+    RecallVisitor, // модифицированно Citadel
 }
 
 // putting this here because i can

@@ -33,15 +33,21 @@ public sealed partial class PaintLogViewerSystem : EntitySystem
         }
 
         var texture = PaintTextures.Create(_clyde, image, $"paint-log-{ev.Token}");
-        window.Contents.AddChild(new PaintCanvasControl
+        var canvas = new PaintCanvasControl // модифицированно Citadel
         {
             Interactive = false,
             Texture = texture,
             ImageSize = image.Size,
             HorizontalExpand = true,
             VerticalExpand = true,
-        });
-        window.OnClose += texture.Dispose;
+        };
+        window.Contents.AddChild(canvas);
+        // модифицированно Citadel: the canvas must drop the texture before it is deleted.
+        window.OnClose += () =>
+        {
+            canvas.Texture = null;
+            texture.Dispose();
+        };
         window.OpenCentered();
     }
 }

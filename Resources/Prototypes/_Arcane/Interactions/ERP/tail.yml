@@ -100,5 +100,7 @@
   - намеренно прижимает подошвой хвост $target к полу.
   - резко наступает на самый кончик хвоста $target.
   icon: _Arcane/Interface/ErpPanel/step-on-tail.png
+  tags: # модифицированно Citadel
+  - Rough
   targetRequirements:
   - !type:TailRequirement

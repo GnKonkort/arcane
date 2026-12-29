@@ -1,6 +1,7 @@
 using System.Numerics;
 using Content.Client._Arcane.ERP.Clothing;
 using Content.Client._Arcane.ERP.OrgansAppearance.SoftDeform;
+using Content.Client._Citadel.Sprite; // модифицированно Citadel
 using Content.Shared._Arcane.ERP.Clothing;
 using Content.Shared._Arcane.ERP.OrgansAppearance;
 using Content.Shared._Arcane.ERP.Preferences;
@@ -57,7 +58,8 @@ public sealed class ErpBreastBounceSystem : EntitySystem
     [Dependency] private readonly InventorySystem _inventory = default!;
     [Dependency] private readonly TagSystem _tag = default!;
     [Dependency] private readonly IEyeManager _eye = default!;
-    [Dependency] private readonly IClyde _clyde = default!;
+    // модифицированно Citadel: copied sprites may still draw these textures.
+    [Dependency] private readonly SpriteTextureLifetimeSystem _textures = default!;
     [Dependency] private readonly IResourceManager _resources = default!;
     [Dependency] private readonly IPrototypeManager _proto = default!;
     [Dependency] private readonly ErpJumpsuitBreastStretchSystem _jumpsuitStretch = default!;
@@ -80,8 +82,14 @@ public sealed class ErpBreastBounceSystem : EntitySystem
     public override void Shutdown()
     {
         base.Shutdown();
-        foreach (var state in _states.Values)
-            DisposeMesh(state, null);
+        // модифицированно Citadel: sprite layers must drop owned textures before those textures are deleted.
+        foreach (var (uid, state) in _states)
+        {
+            if (TryComp<SpriteComponent>(uid, out var sprite))
+                RestoreLayers(uid, sprite, state);
+
+            DisposeMesh(state, uid);
+        }
 
         _states.Clear();
         _softAssets?.Dispose();
@@ -720,6 +728,10 @@ public sealed class ErpBreastBounceSystem : EntitySystem
             return false;
         }
 
+        // модифицированно Citadel: the other clothing/nude pair must not keep an old split texture.
+        HideMappedLayer(uid, sprite, jumpsuitMode ? BreastLeftLayerKey : JumpsuitLeftLayerKey);
+        HideMappedLayer(uid, sprite, jumpsuitMode ? BreastRightLayerKey : JumpsuitRightLayerKey);
+
         _sprite.LayerSetVisible((uid, sprite), sourceIdx, false);
         state.SplitActive = true;
 
@@ -732,13 +744,6 @@ public sealed class ErpBreastBounceSystem : EntitySystem
         // Same stride offset on both halves so the whole breast shifts together.
         ApplyVisual(uid, sprite, leftIdx, state.Sim, rest, false, sideAmt, jumpsuitMode, RsiDirection.South, floorPose, lieAmount, state.SouthSway);
         ApplyVisual(uid, sprite, rightIdx, state.Right, rest, false, sideAmt, jumpsuitMode, RsiDirection.South, floorPose, lieAmount, state.SouthSway);
-        // модифицированно Citadel
-        LogTextureDispose("split", uid, state.PendingSplitDisposeLeft);
-        LogTextureDispose("split", uid, state.PendingSplitDisposeRight);
-        state.PendingSplitDisposeLeft?.Dispose();
-        state.PendingSplitDisposeRight?.Dispose();
-        state.PendingSplitDisposeLeft = null;
-        state.PendingSplitDisposeRight = null;
         return true;
     }
 
@@ -789,14 +794,10 @@ public sealed class ErpBreastBounceSystem : EntitySystem
         if (state.SplitLeftTexture != null && state.SplitRightTexture != null && state.LastSplitKey == splitKey)
             return true;
 
-        var previousLeft = state.SplitLeftTexture;
-        var previousRight = state.SplitRightTexture;
-        state.SplitLeftTexture = _clyde.LoadTextureFromImage(state.SplitLeftImage, "erp-breast-split-l");
-        state.SplitRightTexture = _clyde.LoadTextureFromImage(state.SplitRightImage, "erp-breast-split-r");
+        // модифицированно Citadel: reuse the split textures in place.
+        state.SplitLeftTexture = _textures.Upload(state.SplitLeftTexture, state.SplitLeftImage, "erp-breast-split-l", uid);
+        state.SplitRightTexture = _textures.Upload(state.SplitRightTexture, state.SplitRightImage, "erp-breast-split-r", uid);
         state.LastSplitKey = splitKey;
-        // Layers still point at the previous textures until EnsureSplitLayer swaps them.
-        state.PendingSplitDisposeLeft = previousLeft;
-        state.PendingSplitDisposeRight = previousRight;
         return true;
     }
 
@@ -906,8 +907,14 @@ public sealed class ErpBreastBounceSystem : EntitySystem
 
     private void HideMappedLayer(EntityUid uid, SpriteComponent sprite, string key)
     {
-        if (_sprite.LayerMapTryGet((uid, sprite), key, out var idx, false))
-            _sprite.LayerSetVisible((uid, sprite), idx, false);
+        if (!_sprite.LayerMapTryGet((uid, sprite), key, out var idx, false))
+            return;
+
+        _sprite.LayerSetVisible((uid, sprite), idx, false);
+
+        // модифицированно Citadel: a hidden split layer must not keep a split texture.
+        if (key != BreastLayerKey && sprite.LayerData[idx] is { Texture: not null } layer && !layer.State.IsValid)
+            layer.Texture = null;
     }
 
     private void RemoveSplitLayers(EntityUid uid, SpriteComponent sprite)
@@ -999,14 +1006,11 @@ public sealed class ErpBreastBounceSystem : EntitySystem
         var layerLostTexture = sprite[layerIdx].RsiState.IsValid || state.WarpTexture == null;
         if (!state.MeshActive || state.LastPoseKey != poseKey || layerLostTexture)
         {
-            var uploaded = _clyde.LoadTextureFromImage(state.WarpImage, "erp-breast-soft");
-            var previous = state.WarpTexture;
+            // модифицированно Citadel: reuse the warp texture in place.
+            var uploaded = _textures.Upload(state.WarpTexture, state.WarpImage, "erp-breast-soft", uid);
             state.WarpTexture = uploaded;
             state.LastPoseKey = poseKey;
             _sprite.LayerSetTexture((uid, sprite), layerIdx, uploaded);
-            // модифицированно Citadel
-            LogTextureDispose("warp", uid, previous);
-            previous?.Dispose();
         }
 
         state.MeshActive = true;
@@ -1233,7 +1237,7 @@ public sealed class ErpBreastBounceSystem : EntitySystem
 
         // модифицированно Citadel
         LogTextureDispose("restore", uid, state.WarpTexture);
-        state.WarpTexture?.Dispose();
+        _textures.Release(state.WarpTexture, uid);
         state.WarpTexture = null;
         state.MeshActive = false;
         state.LastPoseKey = 0;
@@ -1328,23 +1332,17 @@ public sealed class ErpBreastBounceSystem : EntitySystem
     private void DisposeMesh(EntityBounceState state, EntityUid? uid)
     {
         LogTextureDispose("mesh", uid, state.WarpTexture);
-        state.WarpTexture?.Dispose();
+        _textures.Release(state.WarpTexture, uid);
         state.WarpTexture = null;
         state.WarpImage?.Dispose();
         state.WarpImage = null;
         state.MeshActive = false;
         LogTextureDispose("mesh", uid, state.SplitLeftTexture);
-        state.SplitLeftTexture?.Dispose();
+        _textures.Release(state.SplitLeftTexture, uid);
         state.SplitLeftTexture = null;
         LogTextureDispose("mesh", uid, state.SplitRightTexture);
-        state.SplitRightTexture?.Dispose();
+        _textures.Release(state.SplitRightTexture, uid);
         state.SplitRightTexture = null;
-        LogTextureDispose("mesh", uid, state.PendingSplitDisposeLeft);
-        state.PendingSplitDisposeLeft?.Dispose();
-        state.PendingSplitDisposeLeft = null;
-        LogTextureDispose("mesh", uid, state.PendingSplitDisposeRight);
-        state.PendingSplitDisposeRight?.Dispose();
-        state.PendingSplitDisposeRight = null;
         state.SplitLeftImage?.Dispose();
         state.SplitLeftImage = null;
         state.SplitRightImage?.Dispose();
@@ -1611,8 +1609,6 @@ internal sealed class EntityBounceState
     public int LastSplitKey;
     public OwnedTexture? SplitLeftTexture;
     public OwnedTexture? SplitRightTexture;
-    public OwnedTexture? PendingSplitDisposeLeft;
-    public OwnedTexture? PendingSplitDisposeRight;
     public Image<Rgba32>? SplitLeftImage;
     public Image<Rgba32>? SplitRightImage;
     public Image<Rgba32>? StainWarpImage;

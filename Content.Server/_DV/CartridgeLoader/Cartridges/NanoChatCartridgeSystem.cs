@@ -7,6 +7,7 @@ using Content.Server.Power.Components;
 using Content.Server.Radio;
 using Content.Shared.Radio.Components;
 using Content.Server.Station.Systems;
+using Content.Server._Citadel.Visitors;
 using Content.Shared._DV.CartridgeLoader.Cartridges;
 using Content.Shared._DV.NanoChat;
 using Content.Shared.Access.Components;
@@ -14,6 +15,7 @@ using Content.Shared.CartridgeLoader;
 using Content.Shared.CCVar;
 using Content.Shared.Database;
 using Content.Shared.PDA;
+using Robust.Shared.Player;
 using Content.Shared.Radio.Components;
 using Robust.Shared.Configuration;
 using Robust.Shared.Prototypes;
@@ -32,6 +34,7 @@ public sealed partial class NanoChatCartridgeSystem : EntitySystem
     [Dependency] private readonly StationSystem _station = default!;
     [Dependency] private readonly SharedUserInterfaceSystem _ui = default!;
     [Dependency] private readonly IConfigurationManager _cfgManager = default!;
+    [Dependency] private readonly StationVisitorSocialSystem _visitorSocial = default!; // модифицированно Citadel
 
     // Messages in notifications get cut off after this point
     // no point in storing it on the comp
@@ -103,6 +106,8 @@ public sealed partial class NanoChatCartridgeSystem : EntitySystem
         if (args is not NanoChatUiMessageEvent msg)
             return;
 
+        ent.Comp.Viewer = args.Actor; // модифицированно Citadel
+
         if (!GetCardEntity(GetEntity(args.LoaderUid), out var card))
             return;
 
@@ -128,6 +133,10 @@ public sealed partial class NanoChatCartridgeSystem : EntitySystem
                 break;
             case NanoChatUiMessageType.ToggleListNumber:
                 HandleToggleListNumber(card);
+                break;
+            case NanoChatUiMessageType.RecallVisitor: // модифицированно Citadel
+                if (msg.RecipientNumber is { } archiveId)
+                    _visitorSocial.TryRecall(args.Actor, (int) archiveId);
                 break;
         }
 
@@ -607,7 +616,8 @@ public sealed partial class NanoChatCartridgeSystem : EntitySystem
             ownNumber,
             maxRecipients,
             notificationsMuted,
-            listNumber);
+            listNumber,
+            _visitorSocial.ListFor(Transform(loader).ParentUid)); // модифицированно Citadel
         _cartridge.UpdateCartridgeUiState(loader, state);
     }
 }

@@ -9,6 +9,7 @@ namespace Content.Client._Citadel.Visitors;
 public sealed partial class StationVisitorWindow : FancyWindow
 {
     public event Action? OnAsk;
+    public event Action? OnTalk;
     public event Action? OnFollow;
     public event Action? OnStopFollow;
     public event Action? OnLeave;
@@ -17,6 +18,7 @@ public sealed partial class StationVisitorWindow : FancyWindow
     {
         RobustXamlLoader.Load(this);
         AskButton.OnPressed += _ => OnAsk?.Invoke();
+        TalkButton.OnPressed += _ => OnTalk?.Invoke();
         FollowButton.OnPressed += _ => OnFollow?.Invoke();
         StopFollowButton.OnPressed += _ => OnStopFollow?.Invoke();
         LeaveButton.OnPressed += _ => OnLeave?.Invoke();

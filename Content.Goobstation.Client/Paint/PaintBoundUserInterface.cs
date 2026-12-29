@@ -158,12 +158,14 @@ public sealed partial class PaintBoundUserInterface(EntityUid owner, Enum uiKey)
 
         if (_texture == null || image.Size != _size)
         {
-            _texture?.Dispose();
+            // модифицированно Citadel: the canvas must point at the new texture before the old one is deleted.
+            var previous = _texture;
             _size = image.Size;
             _buffer = new Rgba32[_size.X * _size.Y];
             _texture = _clyde.CreateBlankTexture<Rgba32>(_size, "paint-window");
             _window.Canvas.ImageSize = _size;
             _window.Canvas.Texture = _texture;
+            previous?.Dispose();
         }
 
         PaintTextures.Fill(image, _buffer);
@@ -430,6 +432,9 @@ public sealed partial class PaintBoundUserInterface(EntityUid owner, Enum uiKey)
             return;
 
         _input.FirstChanceOnKeyEvent -= OnKeyEvent;
+        // модифицированно Citadel: the canvas must drop the texture before it is deleted.
+        if (_window != null)
+            _window.Canvas.Texture = null;
         _texture?.Dispose();
         _texture = null;
     }

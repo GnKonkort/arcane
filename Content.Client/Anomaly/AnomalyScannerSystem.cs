@@ -1,4 +1,5 @@
 using System.Numerics;
+using Content.Client._Citadel.Sprite; // модифицированно Citadel
 using Content.Shared.Anomaly;
 using Robust.Client.GameObjects;
 using Robust.Client.Graphics;
@@ -12,6 +13,7 @@ public sealed class AnomalyScannerSystem : SharedAnomalyScannerSystem
 {
     [Dependency] private readonly IClyde _clyde = default!;
     [Dependency] private readonly SpriteSystem _sprite = default!;
+    [Dependency] private readonly SpriteTextureLifetimeSystem _textures = default!; // модифицированно Citadel
 
     private const float MaxHueDegrees = 360f;
     private const float GreenHueDegrees = 110f;
@@ -29,7 +31,22 @@ public sealed class AnomalyScannerSystem : SharedAnomalyScannerSystem
 
         SubscribeLocalEvent<AnomalyScannerScreenComponent, ComponentInit>(OnComponentInit);
         SubscribeLocalEvent<AnomalyScannerScreenComponent, ComponentStartup>(OnComponentStartup);
+        SubscribeLocalEvent<AnomalyScannerScreenComponent, ComponentShutdown>(OnComponentShutdown);
         SubscribeLocalEvent<AnomalyScannerScreenComponent, AppearanceChangeEvent>(OnScannerAppearanceChanged);
+    }
+
+    private void OnComponentShutdown(Entity<AnomalyScannerScreenComponent> ent, ref ComponentShutdown args)
+    {
+        // модифицированно Citadel: the screen layer must drop the texture before it is deleted.
+        if (TryComp<SpriteComponent>(ent, out var sprite) &&
+            _sprite.LayerMapTryGet((ent.Owner, sprite), AnomalyScannerVisualLayers.Screen, out var screen, false))
+        {
+            _sprite.LayerSetTexture((ent.Owner, sprite), screen, Texture.Transparent);
+        }
+
+        _textures.Release(ent.Comp.ScreenTexture, ent.Owner); // модифицированно Citadel
+        ent.Comp.ScreenTexture = null;
+        ent.Comp.BarBuf = null;
     }
 
     private void OnComponentInit(Entity<AnomalyScannerScreenComponent> ent, ref ComponentInit args)

@@ -256,6 +256,9 @@ namespace Content.Server.GameTicking
             // arcane discord link end
 
             var character = GetPlayerProfile(player);
+            // модифицированно Citadel
+            if (character.Age < Content.Shared._Citadel.Humanoid.CharacterAge.Minimum)
+                return;
 
             var jobBans = _banManager.GetJobBans(player.UserId);
             if (jobBans == null || jobId != null && jobBans.Contains(jobId))

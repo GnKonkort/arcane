@@ -159,6 +159,8 @@
   - жестко захватывает шею $target!
   - агрессивно сдавливает шею $target!
   icon: _Arcane/Interface/ErpPanel/grab_neck.png
+  tags: # модифицированно Citadel
+  - Rough
 
 - type: panelInteraction
   id: StepOnNeck
@@ -175,5 +177,6 @@
   icon: _Arcane/Interface/ErpPanel/step_on_neck.png
   tags:
   - RequiresERP
+  - Rough # модифицированно Citadel
   targetRequirements:
   - !type:TargetOnFloorRequirement

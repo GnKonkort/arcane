@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+using Content.Shared._Citadel.Visitors;
 using Content.Shared.Pinpointer;
 using JetBrains.Annotations;
 using Robust.Client.UserInterface;
@@ -23,12 +24,16 @@ public sealed class NavMapBeaconBoundUserInterface : BoundUserInterface
 
         if (EntMan.TryGetComponent(Owner, out NavMapBeaconComponent? beacon))
         {
-            _window.SetEntity(Owner, beacon);
+            var purpose = EntMan.TryGetComponent(Owner, out StationVisitorBeaconComponent? visitorBeacon)
+                ? visitorBeacon.Purpose
+                : StationVisitorBeaconPurpose.None;
+            _window.SetEntity(Owner, beacon, purpose);
         }
 
-        _window.OnApplyButtonPressed += (label, enabled, color) =>
+        _window.OnApplyButtonPressed += (label, enabled, color, purpose) =>
         {
             SendMessage(new NavMapBeaconConfigureBuiMessage(label, enabled, color));
+            SendMessage(new StationVisitorBeaconPurposeMessage(purpose));
         };
     }
 }

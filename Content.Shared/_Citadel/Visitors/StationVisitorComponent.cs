@@ -44,6 +44,9 @@ public sealed partial class StationVisitorComponent : Component
     public string JobName = string.Empty;
 
     [DataField]
+    public string JobId = string.Empty;
+
+    [DataField]
     public StationVisitorNeed Need;
 
     [DataField]
@@ -123,4 +126,25 @@ public sealed partial class StationVisitorComponent : Component
 
     [DataField]
     public TimeSpan ArrivedAt;
+
+    [DataField]
+    public EntityUid? Station;
+
+    [DataField]
+    public bool Recalled;
+
+    [DataField]
+    public bool Paid;
+
+    [DataField]
+    public bool PopularitySettled;
+
+    [DataField]
+    public TimeSpan RecallDeadline;
+
+    [DataField]
+    public bool RouteReady;
+
+    [DataField]
+    public EntityCoordinates? RouteChecked;
 }

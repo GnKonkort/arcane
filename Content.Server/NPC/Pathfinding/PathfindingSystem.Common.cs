@@ -50,6 +50,10 @@ public sealed partial class PathfindingSystem
             return 0f;
         }
 
+        // модифицированно Citadel: a public route wins even when a tech route is shorter.
+        if ((request.Flags & PathFlags.PreferPublic) != 0x0 && PolyHasTechDoor(end))
+            modifier += 45f;
+
         if ((request.CollisionLayer & end.Data.CollisionMask) != 0x0 ||
             (request.CollisionMask & end.Data.CollisionLayer) != 0x0)
         {

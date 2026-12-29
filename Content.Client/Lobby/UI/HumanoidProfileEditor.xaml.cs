@@ -1979,7 +1979,16 @@ namespace Content.Client.Lobby.UI
 
         private void SetAge(int newAge)
         {
+            // модифицированно Citadel
+            var minAge = Content.Shared._Citadel.Humanoid.CharacterAge.Minimum;
+            if (Profile != null && _prototypeManager.TryIndex(Profile.Species, out SpeciesPrototype? species))
+                minAge = Math.Max(minAge, species.MinAge);
+
+            if (newAge < minAge)
+                newAge = minAge;
+
             Profile = Profile?.WithAge(newAge);
+            AgeEdit.Text = newAge.ToString();
             ReloadPreview();
         }
 

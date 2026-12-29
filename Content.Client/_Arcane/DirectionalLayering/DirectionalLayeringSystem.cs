@@ -2,6 +2,7 @@ using System.Linq;
 using Content.Client.Eye;
 using Content.Client.Humanoid;
 using Content.Client.Inventory;
+using Content.Shared._Citadel.Sprite; // модифицированно Citadel
 using Content.Shared.Clothing;
 using Content.Shared.Humanoid;
 using Content.Shared.Humanoid.Markings;
@@ -117,6 +118,8 @@ public sealed partial class DirectionalLayeringSystem : EntitySystem
     /// </summary>
     public void CopySprite(Entity<SpriteComponent> source, Entity<SpriteComponent> copy, Direction direction)
     {
+        RaiseLocalEvent(new SpriteCopiedEvent(copy)); // модифицированно Citadel
+
         if (!TryComp(source, out HumanoidAppearanceComponent? humanoid))
         {
             _sprite.CopySprite(source.AsNullable(), copy.AsNullable());

@@ -181,6 +181,7 @@ public sealed partial class StellarInteractionParticleSystem : EntitySystem
             _appearance.OnChangeData(usedEntity, usedSprite);
 
             _sprite.CopySprite((usedEntity, usedSprite), particle);
+            RaiseLocalEvent(new Content.Shared._Citadel.Sprite.SpriteCopiedEvent(particle)); // модифицированно Citadel
             _sprite.SetDrawDepth(particle, (int) Shared.DrawDepth.DrawDepth.Effects);
         }
         else if (type == StellarInteractionParticleType.Use && GetHandSprite(performer) is { } handSprite)

@@ -1,0 +1,150 @@
+using Robust.Shared.Map;
+
+namespace Content.Shared._Citadel.Visitors;
+
+public enum StationVisitorSexPhase : byte
+{
+    None,
+    Searching,
+    Walking,
+    Together,
+}
+
+/// <summary>
+/// Round-local social state for one station visitor.
+/// Personal reputation is keyed by the character name.
+/// </summary>
+[RegisterComponent]
+public sealed partial class StationVisitorSocialComponent : Component
+{
+    [DataField]
+    public bool Horny;
+
+    [DataField]
+    public StationVisitorCharacter Character = StationVisitorCharacter.Calm;
+
+    [DataField]
+    public StationVisitorTrait Traits;
+
+    [DataField]
+    public TimeSpan NextPersonality;
+
+    [DataField]
+    public TimeSpan FleeUntil;
+
+    [DataField]
+    public EntityUid? PersonalityTarget;
+
+    [DataField]
+    public bool Busy;
+
+    [DataField]
+    public bool Hostile;
+
+    [DataField]
+    public bool Archived;
+
+    [DataField]
+    public EntityUid? Partner;
+
+    [DataField]
+    public EntityUid? HostileTarget;
+
+    [DataField]
+    public EntityUid? LastErpUser;
+
+    [DataField]
+    public TimeSpan LastErpAt;
+
+    [DataField]
+    public TimeSpan BusyUntil;
+
+    [DataField]
+    public TimeSpan FightUntil;
+
+    [DataField]
+    public TimeSpan NextSocial;
+
+    [DataField]
+    public TimeSpan NextLine;
+
+    [DataField]
+    public TimeSpan NextWitness;
+
+    [DataField]
+    public int LineIndex;
+
+    [DataField]
+    public bool LineFromPartner;
+
+    [DataField]
+    public string? Topic;
+
+    [DataField]
+    public List<string> Lines = new();
+
+    [DataField]
+    public Dictionary<string, int> Reputation = new();
+
+    [DataField]
+    public HashSet<string> Contacts = new();
+
+    [DataField]
+    public HashSet<string> ContactOffered = new();
+
+    [DataField]
+    public Dictionary<string, TimeSpan> TalkReady = new();
+
+    [DataField]
+    public Dictionary<string, TimeSpan> FriendlyReady = new();
+
+    [DataField]
+    public List<EntityUid> StoredClothes = new();
+
+    [DataField]
+    public EntityUid? PendingReviver;
+
+    [DataField]
+    public EntityUid? TalkUser;
+
+    [DataField]
+    public EntityUid? ErpPartner;
+
+    [DataField]
+    public EntityUid? WatchTarget;
+
+    public TimeSpan WatchStarted;
+
+    public TimeSpan NextWatchLine;
+
+    public TimeSpan NextWatchAllowed;
+
+    public bool WatchDecided;
+
+    public bool WatchStay;
+
+    [DataField]
+    public TimeSpan HoldUntil;
+
+    [DataField]
+    public TimeSpan NextErpResponse;
+
+    [DataField]
+    public string? ErpResponse;
+
+    public StationVisitorSexPhase SexPhase;
+
+    /// <summary>
+    /// The shared point both visitors walk to before sex.
+    /// </summary>
+    public EntityCoordinates? SexSpot;
+
+    public bool SexArrived;
+
+    public TimeSpan SexSyncAt;
+
+    /// <summary>
+    /// Slot each stored item was taken from.
+    /// </summary>
+    public Dictionary<EntityUid, string> StoredSlots = new();
+}

@@ -20,6 +20,10 @@ public sealed class AccentSystem : EntitySystem
         if (args.Cancelled)
             return;
 
+        // модифицированно Citadel: several accents index the first letter of the line.
+        if (string.IsNullOrEmpty(args.Message))
+            return;
+
         var accentEvent = new AccentGetEvent(args.Sender, args.Message);
 
         RaiseLocalEvent(args.Sender, accentEvent, true);

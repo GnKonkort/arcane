@@ -7,6 +7,15 @@ nav-beacon-toggle-visible = Видимый
 nav-beacon-toggle-invisible = Невидимый
 nav-beacon-text-label = Метка:
 nav-beacon-button-apply = Применить
+station-visitor-beacon-purpose-label = Назначение для посетителей:
+station-visitor-beacon-purpose-none = нет
+station-visitor-beacon-purpose-hop = стойка ГП
+station-visitor-beacon-purpose-rnd = стойка РНД
+station-visitor-beacon-purpose-cafeteria = столовая
+station-visitor-beacon-purpose-bar = бар
+station-visitor-beacon-purpose-library = библиотека
+station-visitor-beacon-purpose-medical = медицинский отдел
+station-visitor-beacon-purpose-dorm = дорм
 nav-beacon-examine-text =
     Маяк [color={ $enabled ->
         [true] forestgreen]включён

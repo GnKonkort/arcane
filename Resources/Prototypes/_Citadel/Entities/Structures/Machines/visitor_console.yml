@@ -1,0 +1,46 @@
+# Citadel visitor accounting console.
+
+- type: entity
+  parent: BaseComputerAiAccess
+  id: ComputerStationVisitor
+  name: visitor accounting console
+  description: Tracks station visitors, successful services, and popularity.
+  components:
+  - type: Sprite
+    layers:
+    - map: ["computerLayerBody"]
+      state: computer
+    - map: ["computerLayerKeyboard"]
+      state: generic_keyboard
+    - map: ["computerLayerScreen"]
+      state: request
+    - map: ["computerLayerKeys"]
+      state: generic_keys
+    - map: [ "enum.WiresVisualLayers.MaintenancePanel" ]
+      state: generic_panel_open
+  - type: StationVisitorConsole
+  - type: ActivatableUI
+    key: enum.StationVisitorConsoleUiKey.Key
+  - type: UserInterface
+    interfaces:
+      enum.StationVisitorConsoleUiKey.Key:
+        type: StationVisitorConsoleBoundUserInterface
+      enum.WiresUiKey.Key:
+        type: WiresBoundUserInterface
+  - type: Computer
+    board: StationVisitorComputerCircuitboard
+  - type: PointLight
+    radius: 1.5
+    energy: 1.6
+    color: "#4caf50"
+
+- type: entity
+  parent: BaseComputerCircuitboard
+  id: StationVisitorComputerCircuitboard
+  name: visitor accounting console board
+  description: A computer printed circuit board for a visitor accounting console.
+  components:
+  - type: Sprite
+    state: cpu_supply
+  - type: ComputerBoard
+    prototype: ComputerStationVisitor

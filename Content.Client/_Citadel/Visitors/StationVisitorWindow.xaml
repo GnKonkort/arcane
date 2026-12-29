@@ -10,6 +10,7 @@
         <Label Name="JobLabel" />
         <Label Name="DialogLabel" />
         <Button Name="AskButton" Text="{Loc station-visitor-ask}" />
+        <Button Name="TalkButton" Text="{Loc station-visitor-talk}" />
         <Button Name="FollowButton" Text="{Loc station-visitor-follow}" />
         <Button Name="StopFollowButton" Text="{Loc station-visitor-stop-follow}" />
         <Button Name="LeaveButton" Text="{Loc station-visitor-leave}" />

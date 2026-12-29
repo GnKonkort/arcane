@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 using System.Numerics;
+using Content.Shared._Citadel.Sprite; // модифицированно Citadel
 using Robust.Client.Animations;
 using Robust.Client.GameObjects;
 using Robust.Shared.Animations;
@@ -60,6 +61,7 @@ public sealed class EntityPickupAnimationSystem : EntitySystem
 
         var sprite = Comp<SpriteComponent>(animatableClone);
         _sprite.CopySprite((uid, sprite0), (animatableClone, sprite));
+        RaiseLocalEvent(new SpriteCopiedEvent(animatableClone)); // модифицированно Citadel
         _sprite.SetVisible((animatableClone, sprite), true);
 
         var animations = Comp<AnimationPlayerComponent>(animatableClone);

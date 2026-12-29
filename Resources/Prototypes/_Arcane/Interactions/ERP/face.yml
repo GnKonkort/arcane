@@ -483,6 +483,8 @@
   - безнадежно припечатывает руку к лицу.
   - разочарованно трет лицо ладонями.
   icon: _Arcane/Interface/ErpPanel/blow_slap.png
+  tags: # модифицированно Citadel
+  - Rough
 
 - type: panelInteraction
   id: ShedTear

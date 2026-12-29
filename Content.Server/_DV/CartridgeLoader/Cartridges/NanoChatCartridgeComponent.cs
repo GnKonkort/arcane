@@ -25,4 +25,7 @@ public sealed partial class NanoChatCartridgeComponent : Component
     /// </summary>
     [DataField]
     public ProtoId<RadioChannelPrototype> RadioChannel = "Common";
+
+    // модифицированно Citadel
+    public EntityUid? Viewer;
 }

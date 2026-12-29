@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+using Content.Client._Citadel.Sprite; // модифицированно Citadel
 using Content.Shared.Containers.ItemSlots;
 using Robust.Client.GameObjects;
 using Robust.Client.Graphics;
@@ -21,6 +22,8 @@ public sealed class ItemSlotRendererSystem : EntitySystem
     [Dependency] private readonly ItemSlotsSystem _slot = default!;
     [Dependency] private readonly IClyde _clyde = default!;
     [Dependency] private readonly IGameTiming _timing = default!;
+    [Dependency] private readonly SpriteSystem _sprite = default!;
+    [Dependency] private readonly SpriteTextureLifetimeSystem _textures = default!; // модифицированно Citadel
 
     public override void Initialize()
     {
@@ -48,8 +51,18 @@ public sealed class ItemSlotRendererSystem : EntitySystem
 
     private void OnRemove(EntityUid uid, ItemSlotRendererComponent comp, ComponentRemove args)
     {
+        // модифицированно Citadel: sprite layers must drop the render texture before it is deleted.
+        if (TryComp<SpriteComponent>(uid, out var sprite))
+        {
+            foreach (var (layerKey, _) in comp.LayerMappings)
+            {
+                if (sprite.LayerMapTryGet(layerKey, out var layerIndex))
+                    _sprite.LayerSetTexture((uid, sprite), layerIndex, Texture.Transparent);
+            }
+        }
+
         foreach (var (_, renderTexture) in comp.CachedRT)
-            renderTexture.Dispose();
+            _textures.Release(renderTexture, uid); // модифицированно Citadel
     }
 
     private void OnStartup(EntityUid uid, ItemSlotRendererComponent comp, ComponentStartup args)

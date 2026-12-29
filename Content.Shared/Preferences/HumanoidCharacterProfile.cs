@@ -213,7 +213,7 @@ namespace Content.Shared.Preferences
         public ProtoId<BarkPrototype> BarkVoice { get; set; } = SharedHumanoidAppearanceSystem.DefaultBarkVoice; // Goob Station - Barks
 
         [DataField]
-        public int Age { get; set; } = 18;
+        public int Age { get; set; } = Content.Shared._Citadel.Humanoid.CharacterAge.Minimum; // модифицированно Citadel
 
         [DataField]
         public Sex Sex { get; private set; } = Sex.Male;
@@ -444,7 +444,7 @@ namespace Content.Shared.Preferences
             var random = IoCManager.Resolve<IRobustRandom>();
 
             var sex = Sex.Unsexed;
-            var age = 18;
+            var age = Content.Shared._Citadel.Humanoid.CharacterAge.Minimum; // модифицированно Citadel
             var height = 1f; // Goobstation: port EE height/width sliders
             var width = 1f; // Goobstation: port EE height/width sliders
             if (prototypeManager.TryIndex<SpeciesPrototype>(species, out var speciesPrototype))
@@ -452,7 +452,7 @@ namespace Content.Shared.Preferences
                 sex = speciesPrototype.Sexes.Count > 0
                     ? random.Pick(speciesPrototype.Sexes)
                     : Sex.Unsexed;
-                age = random.Next(speciesPrototype.MinAge, speciesPrototype.OldAge); // people don't look and keep making 119 year old characters with zero rp, cap it at middle aged
+                age = random.Next(Math.Max(speciesPrototype.MinAge, Content.Shared._Citadel.Humanoid.CharacterAge.Minimum), speciesPrototype.OldAge); // модифицированно Citadel
                 height = random.NextFloat(speciesPrototype.MinHeight, speciesPrototype.MaxHeight); // Goobstation: port EE height/width sliders
                 width = random.NextFloat(speciesPrototype.MinWidth, speciesPrototype.MaxWidth); // Goobstation: port EE height/width sliders
             }
@@ -932,7 +932,9 @@ namespace Content.Shared.Preferences
             if (!speciesPrototype.Sexes.Contains(sex))
                 sex = speciesPrototype.Sexes[0];
 
-            var age = Math.Clamp(Age, speciesPrototype.MinAge, speciesPrototype.MaxAge);
+            // модифицированно Citadel
+            // Do not raise a saved age here. A profile younger than the minimum stays unusable until the player raises it.
+            var age = Age > speciesPrototype.MaxAge ? speciesPrototype.MaxAge : Age;
 
             var gender = Gender switch
             {

@@ -13,7 +13,7 @@
   naming: First
   maleFirstNames: NamesShadowkin
   femaleFirstNames: NamesShadowkin
-  minAge: 18
+  minAge: 21 # модифицированно Citadel
   maxAge: 250
   youngAge: 80
   oldAge: 175

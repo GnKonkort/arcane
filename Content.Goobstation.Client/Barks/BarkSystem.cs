@@ -139,7 +139,8 @@ public sealed partial class BarkSystem : EntitySystem
             if (bark.NextSound > _timing.CurTime)
                 continue;
 
-            if (!bark.IsRadio && !bark.IsPreview && TerminatingOrDeleted(bark.Source!.Value)) // Arcane-Edit
+            // модифицированно Citadel: a speaker can leave the map while a bark is still playing.
+            if (!bark.IsRadio && !bark.IsPreview && !CanPlayOn(bark.Source!.Value))
             {
                 _activeBarks.RemoveAt(i);
                 continue;
@@ -197,7 +198,8 @@ public sealed partial class BarkSystem : EntitySystem
 
         var filter = Filter.Local();
         // модифицированно Citadel: stereo bark files crash positional playback.
-        var soundEntity = bark.IsRadio || bark.IsPreview || IsStereo(sound) // Arcane-Edit
+        // A detached speaker cannot receive a positional sound.
+        var soundEntity = bark.IsRadio || bark.IsPreview || IsStereo(sound) || !CanPlayOn(bark.Source!.Value) // Arcane-Edit
             ? _sharedAudio.PlayGlobal(sound, filter, false, audioParams)
             : _sharedAudio.PlayEntity(sound, filter, bark.Source!.Value, false, audioParams);
 
@@ -209,6 +211,13 @@ public sealed partial class BarkSystem : EntitySystem
 
         if (!bark.IsRadio && !bark.IsPreview && soundEntity is not null) // Arcane-Edit
             _playingSounds[GetNetEntity(bark.Source!.Value)] = soundEntity.Value.Entity;
+    }
+
+    private bool CanPlayOn(EntityUid source)
+    {
+        return Exists(source)
+            && !TerminatingOrDeleted(source)
+            && (MetaData(source).Flags & MetaDataFlags.Detached) == 0;
     }
 
     private bool IsStereo(ResolvedSoundSpecifier? sound)

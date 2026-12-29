@@ -473,6 +473,10 @@ public sealed class SharedErpPanelSystem : EntitySystem
         RaiseLocalEvent(target, ref ev);
         if (user != target)
             RaiseLocalEvent(user, ref ev);
+
+        // модифицированно Citadel
+        var witness = new Content.Shared._Citadel.ERP.ErpInteractionWitnessEvent(user, target, interactionId);
+        RaiseLocalEvent(witness);
     }
 
     /// <summary>

@@ -2,6 +2,7 @@
 
 using System.Linq;
 using Content.Shared._Arcane.Inventory;
+using Content.Shared._Citadel.Visitors; // модифицированно Citadel
 using Content.Shared._Goobstation.Heretic.Components;
 using Content.Shared._Orion.Ghost;
 using Content.Shared.Administration.Logs;
@@ -368,6 +369,9 @@ public abstract class SharedStrippableSystem : EntitySystem
         _handsSystem.PickupOrDrop(user, item, animateUser: stealth, animate: !stealth);
         _interactionSystem.SetInteractionParticlesSuppressed(false); // Goob
         _adminLogger.Add(LogType.Stripping, LogImpact.High, $"{ToPrettyString(user):actor} has stripped the item {ToPrettyString(item):item} from {ToPrettyString(target):target}'s {slot} slot");
+        // модифицированно Citadel
+        var stripped = new StationVisitorStrippedEvent(user, target);
+        RaiseLocalEvent(stripped);
     }
 
     /// <summary>
@@ -586,6 +590,9 @@ public abstract class SharedStrippableSystem : EntitySystem
         _handsSystem.PickupOrDrop(user, item, animateUser: stealth, animate: !stealth, handsComp: user.Comp);
         _interactionSystem.SetInteractionParticlesSuppressed(false); // Goob
         _adminLogger.Add(LogType.Stripping, LogImpact.High, $"{ToPrettyString(user):actor} has stripped the item {ToPrettyString(item):item} from {ToPrettyString(target):target}'s hands");
+        // модифицированно Citadel
+        var stripped = new StationVisitorStrippedEvent(user, target);
+        RaiseLocalEvent(stripped);
 
         // Hand update will trigger strippable update.
     }

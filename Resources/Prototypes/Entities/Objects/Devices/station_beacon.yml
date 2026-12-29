@@ -23,6 +23,7 @@
           True: {state: blink}
           False: {state: icon}
   - type: ConfigurableNavMapBeacon
+  - type: StationVisitorBeacon
   - type: NavMapBeacon
     defaultText: station-beacon-general
     color: "#D4D4D496"

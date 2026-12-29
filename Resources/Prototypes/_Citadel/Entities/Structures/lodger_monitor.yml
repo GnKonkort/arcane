@@ -1,0 +1,22 @@
+- type: entity
+  parent: BaseWallmountMetallic
+  id: LodgerMonitor
+  name: монитор постояльца
+  description: Показывает постояльцев комнаты и их дела. Связывается с маяком дорма мультитулом.
+  components:
+  - type: Sprite
+    sprite: _Citadel/Structures/lodger_monitor.rsi
+    layers:
+    - state: base
+    - state: display-full
+      shader: unshaded
+  - type: WallMount
+  - type: LodgerMonitor
+  - type: ActivatableUI
+    key: enum.LodgerMonitorUiKey.Key
+  - type: UserInterface
+    interfaces:
+      enum.LodgerMonitorUiKey.Key:
+        type: LodgerMonitorBoundUserInterface
+  - type: Transform
+    anchored: true

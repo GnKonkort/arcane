@@ -182,7 +182,10 @@ public sealed class JukeboxSystem : SharedJukeboxSystem
 
         // The stream buffer is already loaded and passed explicitly; the specifier only wires up
         // AudioComponent.FileName, which SetPlaybackPosition needs for its length lookup.
-        var stream = _audio.PlayEntity(audioResource.AudioStream, uid, songProto.Path.Path, par)?.Entity;
+        // модифицированно Citadel: stereo songs cannot play positionally.
+        var stream = audioResource.AudioStream.ChannelCount > 1
+            ? _audio.PlayGlobal(audioResource.AudioStream, songProto.Path.Path, par)?.Entity
+            : _audio.PlayEntity(audioResource.AudioStream, uid, songProto.Path.Path, par)?.Entity;
         if (stream == null)
             return;
 

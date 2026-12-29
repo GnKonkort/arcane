@@ -1,4 +1,5 @@
 using Content.Client._Arcane.ERP.OrgansAppearance;
+using Content.Client._Citadel.Sprite;
 using Content.Shared._Citadel.Stains;
 using Content.Shared.Humanoid;
 using Robust.Client.GameObjects;
@@ -48,7 +49,7 @@ public sealed class BodyStainVisualsSystem : EntitySystem
     [Dependency] private readonly ErpBreastBounceSystem _breasts = default!;
     [Dependency] private readonly SharedTransformSystem _xform = default!;
     [Dependency] private readonly IEyeManager _eye = default!;
-    [Dependency] private readonly IClyde _clyde = default!;
+    [Dependency] private readonly SpriteTextureLifetimeSystem _textures = default!;
     [Dependency] private readonly IResourceManager _resources = default!;
 
     private readonly Dictionary<string, Image<Rgba32>?> _sheets = new();
@@ -67,10 +68,16 @@ public sealed class BodyStainVisualsSystem : EntitySystem
 
     public override void Shutdown()
     {
-        foreach (var visual in _visuals.Values)
+        var keys = new List<(EntityUid Uid, string Layer)>(_visuals.Keys);
+        foreach (var key in keys)
         {
-            LogTextureDispose("shutdown", null, null, visual.Texture);
-            visual.Texture?.Dispose();
+            if (TryComp<SpriteComponent>(key.Uid, out var sprite))
+                HideLayer(key.Uid, sprite, key.Layer);
+            else if (_visuals.Remove(key, out var visual))
+            {
+                LogTextureDispose("shutdown", key.Uid, key.Layer, visual.Texture);
+                _textures.Release(visual.Texture, key.Uid);
+            }
         }
 
         _visuals.Clear();
@@ -273,16 +280,17 @@ public sealed class BodyStainVisualsSystem : EntitySystem
                 ownsImage = true;
             }
 
-            var uploaded = _clyde.LoadTextureFromImage(image, "body-stain");
+            var previous = visual.Texture;
+            var uploaded = _textures.Upload(previous, image, "body-stain", uid);
             if (ownsImage)
                 image.Dispose();
 
-            var previous = visual.Texture;
+            if (!ReferenceEquals(previous, uploaded))
+                LogTextureDispose("rebuild", uid, stainKey, previous);
+
             visual.Texture = uploaded;
             visual.Key = rebuildKey;
             _sprite.LayerSetTexture((uid, sprite), stainIdx, uploaded);
-            LogTextureDispose("rebuild", uid, stainKey, previous);
-            previous?.Dispose();
         }
 
         _sprite.LayerSetOffset((uid, sprite), stainIdx, source.Offset);
@@ -582,7 +590,7 @@ public sealed class BodyStainVisualsSystem : EntitySystem
         if (_visuals.Remove((uid, stainKey), out var visual))
         {
             LogTextureDispose("hide", uid, stainKey, visual.Texture);
-            visual.Texture?.Dispose();
+            _textures.Release(visual.Texture, uid);
         }
     }
 
@@ -609,7 +617,7 @@ public sealed class BodyStainVisualsSystem : EntitySystem
             if (_visuals.Remove(key, out var visual))
             {
                 LogTextureDispose("drop", key.Uid, key.Layer, visual.Texture);
-                visual.Texture?.Dispose();
+                _textures.Release(visual.Texture, key.Uid);
             }
         }
     }

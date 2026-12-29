@@ -86,8 +86,10 @@ namespace Content.IntegrationTests.Tests
                 {
                     Assert.That(invSystem.CanEquip(human, uniform, "jumpsuit", out _));
 
+                    // The ID slot does not depend on the uniform. // модифицированно Citadel
+                    Assert.That(invSystem.CanEquip(human, idCard, "id", out _)); // модифицированно Citadel
+
                     // Can't equip any of these since no uniform!
-                    Assert.That(invSystem.CanEquip(human, idCard, "id", out _), Is.False);
                     Assert.That(invSystem.CanEquip(human, pocketItem, "pocket1", out _), Is.False);
                     Assert.That(invSystem.CanEquip(human, tooBigItem, "pocket2", out _), Is.False); // This one fails either way.
                 });
@@ -121,12 +123,12 @@ namespace Content.IntegrationTests.Tests
                 {
                     // Items have been dropped!
                     Assert.That(IsDescendant(uniform, human, entityMan), Is.False);
-                    Assert.That(IsDescendant(idCard, human, entityMan), Is.False);
+                    Assert.That(IsDescendant(idCard, human, entityMan)); // The ID slot is independent; модифицированно Citadel
                     Assert.That(IsDescendant(pocketItem, human, entityMan), Is.False);
 
                     // Ensure everything null here.
                     Assert.That(!invSystem.TryGetSlotEntity(human, "jumpsuit", out _));
-                    Assert.That(!invSystem.TryGetSlotEntity(human, "id", out _));
+                    Assert.That(invSystem.TryGetSlotEntity(human, "id", out _)); // модифицированно Citadel
                     Assert.That(!invSystem.TryGetSlotEntity(human, "pocket1", out _));
                 });
 

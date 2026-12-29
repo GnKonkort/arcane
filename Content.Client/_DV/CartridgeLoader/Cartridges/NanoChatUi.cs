@@ -24,6 +24,10 @@ public sealed partial class NanoChatUi : UIFragment
         {
             SendNanoChatUiMessage(type, number, content, job, userInterface);
         };
+        _fragment.OnRecall += id => // модифицированно Citadel
+        {
+            SendNanoChatUiMessage(NanoChatUiMessageType.RecallVisitor, (uint) id, null, null, userInterface);
+        };
     }
 
     public override void UpdateState(BoundUserInterfaceState state)

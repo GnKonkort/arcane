@@ -18,6 +18,15 @@ nav-beacon-toggle-visible = Visible
 nav-beacon-toggle-invisible = Invisible
 nav-beacon-text-label = Label:
 nav-beacon-button-apply = Apply
+station-visitor-beacon-purpose-label = Visitor purpose:
+station-visitor-beacon-purpose-none = none
+station-visitor-beacon-purpose-hop = HoP desk
+station-visitor-beacon-purpose-rnd = R&D desk
+station-visitor-beacon-purpose-cafeteria = cafeteria
+station-visitor-beacon-purpose-bar = bar
+station-visitor-beacon-purpose-library = library
+station-visitor-beacon-purpose-medical = medical department
+station-visitor-beacon-purpose-dorm = dorm
 nav-beacon-examine-text = It is [color={$enabled ->
     [true] forestgreen]on
     *[false] crimson]off

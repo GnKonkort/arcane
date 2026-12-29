@@ -57,7 +57,10 @@ public sealed partial class MeleeWeaponSystem
         {
             if (user != weapon
                 && TryComp(weapon, out SpriteComponent? weaponSpriteComponent))
+            {
                 _sprite.CopySprite((weapon, weaponSpriteComponent), (animationUid, sprite));
+                RaiseLocalEvent(new Content.Shared._Citadel.Sprite.SpriteCopiedEvent(animationUid)); // модифицированно Citadel
+            }
 
             if (meleeWeaponComponent.SwingLeft)
                 angle *= -1;

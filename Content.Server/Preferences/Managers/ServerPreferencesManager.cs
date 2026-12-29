@@ -110,6 +110,10 @@ namespace Content.Server.Preferences.Managers
             var curPrefs = prefsData.Prefs!;
             var session = _playerManager.GetSessionById(userId);
 
+            // модифицированно Citadel
+            if (profile is HumanoidCharacterProfile humanoid && humanoid.Age < Content.Shared._Citadel.Humanoid.CharacterAge.Minimum)
+                return;
+
             profile.EnsureValid(session, _dependencies);
 
             var profiles = new Dictionary<int, ICharacterProfile>(curPrefs.Characters)

@@ -75,6 +75,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         Margin="0 0 4 0"
                         StyleClasses="OpenBoth"
                         ToolTip="{Loc nano-chat-new-chat}" />
+                <Button Name="ReputationButton"
+                        Text="{Loc nano-chat-reputation}"
+                        MinSize="72 32"
+                        Margin="0 0 4 0"
+                        StyleClasses="OpenBoth"
+                        ToggleMode="True" />
                 <Button Name="LookupButton"
                         MaxSize="32 32"
                         StyleClasses="OpenBoth"
@@ -191,5 +197,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         </BoxContainer>
         <cartridges:NanoChatLookupView Name="LookupView"
                                        Visible="False" />
+        <ScrollContainer Name="ReputationView"
+                         Visible="False"
+                         VerticalExpand="True"
+                         HorizontalExpand="True">
+            <BoxContainer Name="ReputationList"
+                          Orientation="Vertical"
+                          HorizontalExpand="True"
+                          Margin="4" />
+        </ScrollContainer>
     </BoxContainer>
 </cartridges:NanoChatUiFragment>

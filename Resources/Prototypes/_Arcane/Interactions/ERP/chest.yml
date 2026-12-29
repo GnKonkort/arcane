@@ -17,6 +17,7 @@
   icon: _Arcane/Interface/ErpPanel/boobs_slap.png
   tags:
   - RequiresERP
+  - Rough # модифицированно Citadel
   targetRequirements:
   - !type:SexRequirement
     sexes:

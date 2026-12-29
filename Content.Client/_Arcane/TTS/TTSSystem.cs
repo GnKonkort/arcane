@@ -165,7 +165,13 @@ public sealed partial class TTSSystem : EntitySystem
                     return;
                 var sourceUid = GetEntity(ev.SourceUid.Value);
                 if (sourceUid.IsValid())
-                    _audio.PlayEntity(audioResource.AudioStream, sourceUid, null, audioParams);
+                {
+                    // модифицированно Citadel: stereo speech cannot play positionally.
+                    if (audioResource.AudioStream.ChannelCount > 1 || TerminatingOrDeleted(sourceUid))
+                        _audio.PlayGlobal(audioResource.AudioStream, null, audioParams);
+                    else
+                        _audio.PlayEntity(audioResource.AudioStream, sourceUid, null, audioParams);
+                }
             }
             else
             {

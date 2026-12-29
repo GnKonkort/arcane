@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+using Content.Shared._Citadel.Humanoid; // модифицированно Citadel
 using Content.Shared.Dataset;
 using Content.Shared.Humanoid.Markings;
 using Robust.Shared.Prototypes;
@@ -113,7 +114,7 @@ public sealed partial class SpeciesPrototype : IPrototype
     ///     Characters younger than this are too young to be hired by Nanotrasen.
     /// </summary>
     [DataField]
-    public int MinAge = 18;
+    public int MinAge = CharacterAge.Minimum; // модифицированно Citadel
 
     /// <summary>
     ///     Characters younger than this appear young.

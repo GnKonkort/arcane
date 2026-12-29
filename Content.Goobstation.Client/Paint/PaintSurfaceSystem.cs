@@ -1,3 +1,4 @@
+using Content.Client._Citadel.Sprite; // модифицированно Citadel
 using Content.Goobstation.Shared.Paint;
 using Robust.Client.GameObjects;
 using Robust.Client.Graphics;
@@ -10,6 +11,7 @@ public sealed partial class PaintSurfaceSystem : SharedPaintSurfaceSystem
     [Dependency] private IClyde _clyde = default!;
     [Dependency] private SpriteSystem _sprite = default!;
     [Dependency] private SharedUserInterfaceSystem _ui = default!;
+    [Dependency] private SpriteTextureLifetimeSystem _lifetime = default!; // модифицированно Citadel
 
     private readonly Dictionary<EntityUid, OwnedTexture> _textures = new();
     private readonly Rgba32[] _scratch = new Rgba32[PaintChunks.ChunkSize * PaintChunks.ChunkSize];
@@ -36,7 +38,16 @@ public sealed partial class PaintSurfaceSystem : SharedPaintSurfaceSystem
     private void OnShutdown(Entity<PaintSurfaceComponent> ent, ref ComponentShutdown args)
     {
         if (_textures.Remove(ent.Owner, out var texture))
-            texture.Dispose();
+        {
+            // модифицированно Citadel: the canvas and easel layers must drop the texture before it is deleted.
+            var ev = new PaintTextureChangedEvent();
+            RaiseLocalEvent(ent, ref ev);
+
+            if (_sprite.TryGetLayer(ent.Owner, ent.Comp.Layer, out var layer, false) && ReferenceEquals(layer.Texture, texture))
+                _sprite.LayerSetTexture(layer, Texture.Transparent);
+
+            _lifetime.Release(texture, ent.Owner); // модифицированно Citadel
+        }
     }
 
     private void OnUpdated(Entity<PaintSurfaceComponent> ent, ref PaintSurfaceUpdatedEvent args)
@@ -57,12 +68,17 @@ public sealed partial class PaintSurfaceSystem : SharedPaintSurfaceSystem
 
         if (!_textures.TryGetValue(ent.Owner, out var texture) || texture.Size != image.Size)
         {
-            texture?.Dispose();
+            var previous = texture;
             texture = PaintTextures.Create(_clyde, image, $"paint-surface-{ent.Owner}");
             _textures[ent.Owner] = texture;
 
+            // модифицированно Citadel: point the canvas at the new texture before deleting the old one.
+            if (_sprite.TryGetLayer(ent.Owner, ent.Comp.Layer, out var canvasLayer, false))
+                _sprite.LayerSetTexture(canvasLayer, texture);
+
             var ev = new PaintTextureChangedEvent();
             RaiseLocalEvent(ent, ref ev);
+            _lifetime.Release(previous, ent.Owner); // модифицированно Citadel
         }
         else if (chunks == null)
         {

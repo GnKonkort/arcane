@@ -34,7 +34,7 @@ public sealed partial class HumanoidAppearanceComponent : Component
     public Gender Gender;
 
     [DataField, AutoNetworkedField]
-    public int Age = 18;
+    public int Age = Content.Shared._Citadel.Humanoid.CharacterAge.Minimum; // модифицированно Citadel
 
     // Arcane-Start
     [DataField, AutoNetworkedField]

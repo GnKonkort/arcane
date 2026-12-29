@@ -80,6 +80,14 @@ namespace Content.Server.VendingMachines
                 return;
             }
 
+            // модифицированно Citadel: station visitors take vending goods without payment.
+            if (HasComp<Content.Shared._Citadel.Visitors.StationVisitorComponent>(user))
+            {
+                args.Price = 0;
+                SendInventoryUpdate(ent, user);
+                return;
+            }
+
             if (!_idCard.TryFindIdCard(user, out var idCard) || string.IsNullOrWhiteSpace(idCard.Comp.BankAccountId))
             {
                 if (TryBorgPay(ent, user, args.Price, args.ItemId))

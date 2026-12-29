@@ -36,3 +36,6 @@ public sealed class StationVisitorStopFollowMessage : BoundUserInterfaceMessage;
 
 [Serializable, NetSerializable]
 public sealed class StationVisitorLeaveMessage : BoundUserInterfaceMessage;
+
+[Serializable, NetSerializable]
+public sealed class StationVisitorTalkMessage : BoundUserInterfaceMessage;

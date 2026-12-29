@@ -73,6 +73,8 @@ public sealed class CardSpriteSystem : EntitySystem
             i++;
         }
 
+        RaiseLocalEvent(new Content.Shared._Citadel.Sprite.SpriteCopiedEvent(uid)); // модифицированно Citadel
+
         var j = 0;
         foreach (var obj in layers)
         {

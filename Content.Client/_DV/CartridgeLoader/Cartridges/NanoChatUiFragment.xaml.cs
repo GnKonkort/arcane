@@ -26,6 +26,8 @@ public sealed partial class NanoChatUiFragment : BoxContainer
     private Dictionary<uint, List<NanoChatMessage>> _messages = new();
 
     public event Action<NanoChatUiMessageType, uint?, string?, string?>? OnMessageSent;
+    public event Action<int>? OnRecall; // модифицированно Citadel
+    private bool _reputationOpen;
 
     public NanoChatUiFragment()
     {
@@ -47,6 +49,14 @@ public sealed partial class NanoChatUiFragment : BoxContainer
         {
             _newChatPopup.ClearInputs();
             _newChatPopup.OpenCentered();
+        };
+
+        ReputationButton.OnPressed += _ => // модифицированно Citadel
+        {
+            _reputationOpen = ReputationButton.Pressed;
+            ChatView.Visible = !_reputationOpen;
+            LookupView.Visible = false;
+            ReputationView.Visible = _reputationOpen;
         };
 
         MuteButton.OnPressed += _ =>
@@ -291,5 +301,42 @@ public sealed partial class NanoChatUiFragment : BoxContainer
         UpdateChatList(state.Recipients);
         UpdateMessages(state.Messages);
         LookupView.UpdateContactList(state);
+        UpdateReputation(state); // модифицированно Citadel
+    }
+
+    // модифицированно Citadel
+    private void UpdateReputation(NanoChatUiState state)
+    {
+        ReputationList.RemoveAllChildren();
+        if (state.Reputation.Count == 0)
+        {
+            ReputationList.AddChild(new Label { Text = Loc.GetString("nano-chat-reputation-empty") });
+            return;
+        }
+
+        foreach (var entry in state.Reputation)
+        {
+            var row = new BoxContainer { Orientation = LayoutOrientation.Horizontal, HorizontalExpand = true };
+            var place = Loc.GetString(entry.Present ? "nano-chat-reputation-here" : "nano-chat-reputation-left");
+            row.AddChild(new Label
+            {
+                Text = Loc.GetString("nano-chat-reputation-value",
+                    ("name", entry.Name),
+                    ("job", entry.Job),
+                    ("value", entry.Reputation),
+                    ("place", place)),
+                HorizontalExpand = true,
+            });
+
+            if (entry.CanRecall)
+            {
+                var id = entry.Id;
+                var button = new Button { Text = Loc.GetString("nano-chat-reputation-recall") };
+                button.OnPressed += _ => OnRecall?.Invoke(id);
+                row.AddChild(button);
+            }
+
+            ReputationList.AddChild(row);
+        }
     }
 }

@@ -324,6 +324,9 @@ public sealed partial class NPCBlackboard : IEnumerable<KeyValuePair<string, obj
     /// </summary>
     public const string NavInteract = "NavInteract";
 
+    // модифицированно Citadel
+    public const string NavPreferPublic = "NavPreferPublic";
+
     /// <summary>
     /// Can the NPC pry open doors for steering.
     /// </summary>

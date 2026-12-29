@@ -1,0 +1,64 @@
+# Citadel visitor conversation topics.
+
+- type: stationVisitorDialogueTopic
+  id: StationLife
+  dialogues:
+  - lines:
+    - station-visitor-talk-station-1a
+    - station-visitor-talk-station-1b
+    - station-visitor-talk-station-1c
+    - station-visitor-talk-station-1d
+  - lines:
+    - station-visitor-talk-station-2a
+    - station-visitor-talk-station-2b
+    - station-visitor-talk-station-2c
+    - station-visitor-talk-station-2d
+
+- type: stationVisitorDialogueTopic
+  id: Food
+  dialogues:
+  - lines:
+    - station-visitor-talk-food-1a
+    - station-visitor-talk-food-1b
+    - station-visitor-talk-food-1c
+    - station-visitor-talk-food-1d
+  - lines:
+    - station-visitor-talk-food-2a
+    - station-visitor-talk-food-2b
+    - station-visitor-talk-food-2c
+
+- type: stationVisitorDialogueTopic
+  id: Work
+  dialogues:
+  - lines:
+    - station-visitor-talk-work-1a
+    - station-visitor-talk-work-1b
+    - station-visitor-talk-work-1c
+    - station-visitor-talk-work-1d
+  - lines:
+    - station-visitor-talk-work-2a
+    - station-visitor-talk-work-2b
+    - station-visitor-talk-work-2c
+
+- type: stationVisitorDialogueTopic
+  id: Gossip
+  dialogues:
+  - lines:
+    - station-visitor-talk-gossip-1a
+    - station-visitor-talk-gossip-1b
+    - station-visitor-talk-gossip-1c
+    - station-visitor-talk-gossip-1d
+
+- type: stationVisitorDialogueTopic
+  id: Sex
+  sex: true
+  dialogues:
+  - lines:
+    - station-visitor-talk-sex-1a
+    - station-visitor-talk-sex-1b
+    - station-visitor-talk-sex-1c
+    - station-visitor-talk-sex-1d
+  - lines:
+    - station-visitor-talk-sex-2a
+    - station-visitor-talk-sex-2b
+    - station-visitor-talk-sex-2c

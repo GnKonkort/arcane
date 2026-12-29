@@ -205,6 +205,7 @@ public class StaticSpriteView : Control
         var fakeSprite = EntMan.EnsureComponent<SpriteComponent>(fake);
         Entity = (fake, fakeSprite);
         SpriteSystem.CopySprite((uid.Value, sprite), Entity.Value);
+        EntMan.EventBus.RaiseEvent(EventSource.Local, new Content.Shared._Citadel.Sprite.SpriteCopiedEvent(fake)); // модифицированно Citadel
 
         NetEnt = EntMan.GetNetEntity(uid);
         RealEntity = uid;

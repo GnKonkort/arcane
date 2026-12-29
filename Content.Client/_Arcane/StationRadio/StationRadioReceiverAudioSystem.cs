@@ -109,7 +109,10 @@ public sealed class StationRadioReceiverAudioSystem : EntitySystem
             audioParams = audioParams.WithPlayOffset(offset);
         }
 
-        var stream = _audio.PlayEntity(resource.AudioStream, uid, media, audioParams);
+        // модифицированно Citadel: stereo radio cannot play positionally.
+        var stream = resource.AudioStream.ChannelCount > 1
+            ? _audio.PlayGlobal(resource.AudioStream, media, audioParams)
+            : _audio.PlayEntity(resource.AudioStream, uid, media, audioParams);
         if (stream == null)
             return;
 

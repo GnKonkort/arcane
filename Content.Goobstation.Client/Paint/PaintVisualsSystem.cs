@@ -1,6 +1,7 @@
 using System.Numerics;
 using Content.Goobstation.Shared.Paint;
 using Robust.Client.GameObjects;
+using Robust.Client.Graphics;
 using Robust.Shared.Containers;
 
 namespace Content.Goobstation.Client.Paint;
@@ -98,6 +99,8 @@ public sealed partial class PaintVisualsSystem : EntitySystem
 
         if (_easel.GetCanvas(ent) is not { } canvas || !TryComp<PaintCanvasVisualsComponent>(canvas, out var visuals))
         {
+            // модифицированно Citadel: the easel layer must drop the canvas texture when the canvas is gone.
+            _sprite.LayerSetTexture(spriteEnt, paint, Texture.Transparent);
             _sprite.LayerSetVisible(spriteEnt, backing, false);
             _sprite.LayerSetVisible(spriteEnt, paint, false);
             _sprite.LayerSetVisible(spriteEnt, frame, false);
@@ -113,6 +116,9 @@ public sealed partial class PaintVisualsSystem : EntitySystem
         _sprite.LayerSetVisible(spriteEnt, backing, true);
 
         var texture = _paint.GetTexture(canvas);
+        // модифицированно Citadel: the easel borrows the canvas texture, so keep it alive while shown here.
+        if (texture != null)
+            RaiseLocalEvent(new Content.Shared._Citadel.Sprite.SpriteCopiedEvent(ent.Owner));
         _sprite.LayerSetTexture(spriteEnt, paint, texture);
         _sprite.LayerSetScale(spriteEnt, paint, visuals.PaintScale * ent.Comp.CanvasScale);
         _sprite.LayerSetOffset(spriteEnt, paint, offset + visuals.PaintOffset * ent.Comp.CanvasScale);

@@ -12,6 +12,7 @@ public sealed class StationVisitorBoundUserInterface(EntityUid owner, Enum uiKey
         base.Open();
         _window = new StationVisitorWindow();
         _window.OnAsk += () => SendMessage(new StationVisitorAskMessage());
+        _window.OnTalk += () => SendMessage(new StationVisitorTalkMessage());
         _window.OnFollow += () => SendMessage(new StationVisitorFollowMessage());
         _window.OnStopFollow += () => SendMessage(new StationVisitorStopFollowMessage());
         _window.OnLeave += () => SendMessage(new StationVisitorLeaveMessage());

@@ -23,6 +23,7 @@ using Robust.Shared.Audio.Systems;
 using Robust.Shared.Prototypes;
 using Content.Shared.Chemistry.EntitySystems.Hypospray;
 using Content.Shared._DV.Chemistry.Components;
+using Content.Shared._Citadel.Visitors; // модифицированно Citadel
 
 namespace Content.Shared.Chemistry.EntitySystems;
 
@@ -98,7 +99,14 @@ public sealed partial class InjectorSystem : EntitySystem
         if (args.Cancelled || args.Handled || args.Args.Target == null)
             return;
 
-        args.Handled |= TryUseInjector(injector, args.Args.User, args.Args.Target.Value);
+        var used = TryUseInjector(injector, args.Args.User, args.Args.Target.Value);
+        args.Handled |= used;
+        // модифицированно Citadel
+        if (used)
+        {
+            var injected = new StationVisitorInjectedEvent(args.Args.User, args.Args.Target.Value);
+            RaiseLocalEvent(injected);
+        }
     }
 
     private void OnAttack(Entity<InjectorComponent> injector, ref MeleeHitEvent args)

@@ -19,8 +19,8 @@ fork_id = "Orion"
 [game]
 # Straight in-game baby
 lobbyenabled = false
-# Dev map for faster loading & convenience
-map = "Dev"
+# модифицированно Citadel: default local map is WonderBox.
+map = "WonderBox"
 role_timers = false
 admin_job_tracking = true
 role_loadout_timers = false

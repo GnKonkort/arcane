@@ -23,12 +23,442 @@
     - tasks:
         - !type:HTNPrimitiveTask
           preconditions:
+            - !type:VisitorDisembarkPrecondition
+          operator: !type:VisitorDisembarkFindOperator
+        - !type:HTNPrimitiveTask
+          preconditions:
             - !type:KeyExistsPrecondition
-              key: TravelTarget
+              key: VisitorMoveTarget
           operator: !type:MoveToOperator
-            targetKey: TravelTarget
+            targetKey: VisitorMoveTarget
             pathfindInPlanning: true
+            removeKeyOnFinish: false
 
+    - tasks:
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:VisitorWheelchairPrecondition
+          operator: !type:VisitorWheelchairFindOperator
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:KeyExistsPrecondition
+              key: VisitorMoveTarget
+          operator: !type:MoveToOperator
+            targetKey: VisitorMoveTarget
+            pathfindInPlanning: true
+            removeKeyOnFinish: false
+
+    - tasks:
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:VisitorThreatPrecondition
+          operator: !type:VisitorThreatFindOperator
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:KeyExistsPrecondition
+              key: VisitorMoveTarget
+          operator: !type:MoveToOperator
+            targetKey: VisitorMoveTarget
+            pathfindInPlanning: true
+            removeKeyOnFinish: false
+        - !type:HTNPrimitiveTask
+          operator: !type:VisitorThreatWaitOperator
+
+    - tasks:
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:VisitorDangerPrecondition
+          operator: !type:VisitorDangerFindOperator
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:KeyExistsPrecondition
+              key: VisitorMoveTarget
+          operator: !type:MoveToOperator
+            targetKey: VisitorMoveTarget
+            pathfindInPlanning: true
+            removeKeyOnFinish: false
+        - !type:HTNPrimitiveTask
+          operator: !type:VisitorDangerWaitOperator
+
+    - tasks:
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:VisitorSexWalkPrecondition
+          operator: !type:VisitorSexWalkFindOperator
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:KeyExistsPrecondition
+              key: VisitorMoveTarget
+          operator: !type:MoveToOperator
+            targetKey: VisitorMoveTarget
+            pathfindInPlanning: true
+            removeKeyOnFinish: false
+
+    - tasks:
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:VisitorHoldPrecondition
+          operator: !type:VisitorHoldOperator
+
+    - tasks:
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:VisitorWatchLeavePrecondition
+          operator: !type:VisitorWatchLeaveFindOperator
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:KeyExistsPrecondition
+              key: VisitorMoveTarget
+          operator: !type:MoveToOperator
+            targetKey: VisitorMoveTarget
+            pathfindInPlanning: true
+            removeKeyOnFinish: false
+
+    - tasks:
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:VisitorLodgerPrecondition
+          operator: !type:VisitorLodgerFindOperator
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:KeyExistsPrecondition
+              key: VisitorMoveTarget
+          operator: !type:MoveToOperator
+            targetKey: VisitorMoveTarget
+            pathfindInPlanning: true
+            removeKeyOnFinish: false
+        - !type:HTNPrimitiveTask
+          operator: !type:VisitorLodgerActOperator
+
+    - tasks:
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:VisitorBeaconPrecondition
+          operator: !type:VisitorBeaconFindOperator
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:KeyExistsPrecondition
+              key: VisitorMoveTarget
+          operator: !type:MoveToOperator
+            targetKey: VisitorMoveTarget
+            pathfindInPlanning: true
+            removeKeyOnFinish: false
+        - !type:HTNPrimitiveTask
+          operator: !type:VisitorBeaconHelpOperator
+        - !type:HTNPrimitiveTask
+          operator: !type:VisitorBeaconWaitOperator
+
+    - tasks:
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:VisitorDressPrecondition
+          operator: !type:VisitorDressFindOperator
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:KeyExistsPrecondition
+              key: VisitorMoveTarget
+          operator: !type:MoveToOperator
+            targetKey: VisitorMoveTarget
+            pathfindInPlanning: true
+            removeKeyOnFinish: false
+        - !type:HTNPrimitiveTask
+          operator: !type:VisitorDressWaitOperator
+
+    - tasks:
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:VisitorWantsClothesPrecondition
+          operator: !type:VisitorFindClothesOperator
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:KeyExistsPrecondition
+              key: VisitorMoveTarget
+          operator: !type:MoveToOperator
+            targetKey: VisitorMoveTarget
+            pathfindInPlanning: true
+            removeKeyOnFinish: false
+        - !type:HTNPrimitiveTask
+          operator: !type:VisitorWearClothesOperator
+
+    - tasks:
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:VisitorWantsMealPrecondition
+          operator: !type:VisitorFindMealOperator
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:KeyExistsPrecondition
+              key: VisitorMoveTarget
+          operator: !type:MoveToOperator
+            targetKey: VisitorMoveTarget
+            pathfindInPlanning: true
+            removeKeyOnFinish: false
+        - !type:HTNPrimitiveTask
+          operator: !type:VisitorVendMealOperator
+        - !type:HTNPrimitiveTask
+          operator: !type:VisitorEatOperator
+
+    - tasks:
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:VisitorWantsRestPrecondition
+          operator: !type:VisitorFindChairOperator
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:KeyExistsPrecondition
+              key: VisitorChairTarget
+            - !type:BuckledPrecondition
+              isBuckled: false
+          operator: !type:MoveToOperator
+            targetKey: VisitorChairTarget
+            pathfindInPlanning: true
+            removeKeyOnFinish: false
+        - !type:HTNPrimitiveTask
+          operator: !type:VisitorSitOperator
+        - !type:HTNPrimitiveTask
+          operator: !type:VisitorRestWaitOperator
+
+    - tasks:
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:VisitorTalkPrecondition
+          operator: !type:VisitorTalkFindOperator
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:KeyExistsPrecondition
+              key: VisitorMoveTarget
+          operator: !type:MoveToOperator
+            targetKey: VisitorMoveTarget
+            pathfindInPlanning: true
+            removeKeyOnFinish: false
+        - !type:HTNPrimitiveTask
+          operator: !type:VisitorTalkActOperator
+        - !type:HTNPrimitiveTask
+          operator: !type:VisitorTalkWaitOperator
+
+    - tasks:
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:VisitorArrivalPrecondition
+          operator: !type:VisitorArrivalWaitOperator
+
+    - tasks:
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:VisitorPlasmaPrecondition
+          operator: !type:VisitorPlasmaFindOperator
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:KeyExistsPrecondition
+              key: VisitorMoveTarget
+          operator: !type:MoveToOperator
+            targetKey: VisitorMoveTarget
+            pathfindInPlanning: true
+            removeKeyOnFinish: false
+        - !type:HTNPrimitiveTask
+          operator: !type:VisitorPlasmaWaitOperator
+
+    - tasks:
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:VisitorInjuryPrecondition
+          operator: !type:VisitorInjuryFindOperator
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:KeyExistsPrecondition
+              key: VisitorMoveTarget
+          operator: !type:MoveToOperator
+            targetKey: VisitorMoveTarget
+            pathfindInPlanning: true
+            removeKeyOnFinish: false
+        - !type:HTNPrimitiveTask
+          operator: !type:VisitorInjuryWaitOperator
+
+    - tasks:
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:VisitorOrderPrecondition
+          operator: !type:VisitorOrderFindOperator
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:KeyExistsPrecondition
+              key: VisitorMoveTarget
+          operator: !type:MoveToOperator
+            targetKey: VisitorMoveTarget
+            pathfindInPlanning: true
+            removeKeyOnFinish: false
+        - !type:HTNPrimitiveTask
+          operator: !type:VisitorOrderActOperator
+        - !type:HTNPrimitiveTask
+          operator: !type:VisitorOrderWaitOperator
+
+    - tasks:
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:VisitorEscortPrecondition
+          operator: !type:VisitorEscortFindOperator
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:KeyExistsPrecondition
+              key: VisitorMoveTarget
+          operator: !type:MoveToOperator
+            targetKey: VisitorMoveTarget
+            pathfindInPlanning: true
+            removeKeyOnFinish: false
+        - !type:HTNPrimitiveTask
+          operator: !type:VisitorEscortWaitOperator
+
+    - tasks:
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:VisitorReadingPrecondition
+          operator: !type:VisitorReadFindOperator
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:KeyExistsPrecondition
+              key: VisitorMoveTarget
+          operator: !type:MoveToOperator
+            targetKey: VisitorMoveTarget
+            pathfindInPlanning: true
+            removeKeyOnFinish: false
+        - !type:HTNPrimitiveTask
+          operator: !type:VisitorReadActOperator
+        - !type:HTNPrimitiveTask
+          operator: !type:VisitorReadWaitOperator
+
+    - tasks:
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:VisitorSecurityStepPrecondition
+          operator: !type:VisitorSecurityStepFindOperator
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:KeyExistsPrecondition
+              key: VisitorMoveTarget
+          operator: !type:MoveToOperator
+            targetKey: VisitorMoveTarget
+            pathfindInPlanning: true
+            removeKeyOnFinish: false
+
+    - tasks:
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:VisitorFleePrecondition
+          operator: !type:VisitorFleeFindOperator
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:KeyExistsPrecondition
+              key: VisitorMoveTarget
+          operator: !type:MoveToOperator
+            targetKey: VisitorMoveTarget
+            pathfindInPlanning: true
+            removeKeyOnFinish: false
+        - !type:HTNPrimitiveTask
+          operator: !type:VisitorFleeWaitOperator
+
+    - tasks:
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:VisitorAlcoholPrecondition
+          operator: !type:VisitorAlcoholFindOperator
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:KeyExistsPrecondition
+              key: VisitorMoveTarget
+          operator: !type:MoveToOperator
+            targetKey: VisitorMoveTarget
+            pathfindInPlanning: true
+            removeKeyOnFinish: false
+        - !type:HTNPrimitiveTask
+          operator: !type:VisitorAlcoholActOperator
+
+    - tasks:
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:VisitorCollectPrecondition
+          operator: !type:VisitorCollectFindOperator
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:KeyExistsPrecondition
+              key: VisitorMoveTarget
+          operator: !type:MoveToOperator
+            targetKey: VisitorMoveTarget
+            pathfindInPlanning: true
+            removeKeyOnFinish: false
+        - !type:HTNPrimitiveTask
+          operator: !type:VisitorCollectActOperator
+
+    - tasks:
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:VisitorMasturbatePrecondition
+          operator: !type:VisitorMasturbateOperator
+
+    - tasks:
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:VisitorGraffitiPrecondition
+          operator: !type:VisitorGraffitiOperator
+
+    - tasks:
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:VisitorLeisureSitPrecondition
+          operator: !type:VisitorLeisureFindOperator
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:KeyExistsPrecondition
+              key: VisitorMoveTarget
+          operator: !type:MoveToOperator
+            targetKey: VisitorMoveTarget
+            pathfindInPlanning: true
+            removeKeyOnFinish: false
+        - !type:HTNPrimitiveTask
+          operator: !type:VisitorLeisureSitOperator
+        - !type:HTNPrimitiveTask
+          operator: !type:VisitorLeisureWaitOperator
+
+    - tasks:
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:VisitorListenPrecondition
+          operator: !type:VisitorListenFindOperator
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:KeyExistsPrecondition
+              key: VisitorMoveTarget
+          operator: !type:MoveToOperator
+            targetKey: VisitorMoveTarget
+            pathfindInPlanning: true
+            removeKeyOnFinish: false
+        - !type:HTNPrimitiveTask
+          operator: !type:VisitorListenWaitOperator
+
+    - tasks:
+        - !type:HTNPrimitiveTask
+          operator: !type:VisitorWanderFindOperator
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:KeyExistsPrecondition
+              key: VisitorMoveTarget
+          operator: !type:MoveToOperator
+            targetKey: VisitorMoveTarget
+            pathfindInPlanning: true
+            removeKeyOnFinish: false
+
+    - tasks:
+        - !type:HTNCompoundTask
+          task: IdleCompound
+
+- type: htnCompound
+  id: StationVisitorHostileCompound
+  branches:
+    - tasks:
+        - !type:HTNCompoundTask
+          task: MeleeAttackTargetCompound
+          preconditions:
+            - !type:KeyExistsPrecondition
+              key: Target
     - tasks:
         - !type:HTNCompoundTask
           task: IdleCompound

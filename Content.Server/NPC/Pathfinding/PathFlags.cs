@@ -33,4 +33,7 @@ public enum PathFlags : byte
     Interact = 1 << 4,
 
      Blob = 1 << 5,  // Goobstation - Blob
+
+    // модифицированно Citadel: prefer a route that does not use tech airlocks.
+    PreferPublic = 1 << 6,
 }

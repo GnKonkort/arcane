@@ -22,7 +22,18 @@ public sealed partial class BoganAccentSystem : EntitySystem
     {
         var message = args.Message;
 
+        // модифицированно Citadel: an empty line has no first letter to change.
+        if (string.IsNullOrEmpty(message))
+            return;
+
         message = _replacement.ApplyReplacements(message, "bogan");
+
+        // модифицированно Citadel: a replacement can leave nothing behind.
+        if (string.IsNullOrEmpty(message))
+        {
+            args.Message = string.Empty;
+            return;
+        }
 
         // Prefix
         if (_random.Prob(0.15f))
@@ -30,12 +41,12 @@ public sealed partial class BoganAccentSystem : EntitySystem
             var pick = _random.Next(1, 4);
 
             // Reverse sanitize capital
-            message = message[0].ToString().ToLower() + message.Remove(0, 1);
+            message = RecaseFirst(message, upper: false);
             message = Loc.GetString($"accent-bogan-prefix-{pick}") + " " + message;
         }
 
         // Sanitize capital again, in case we substituted a word that should be capitalized
-        message = message[0].ToString().ToUpper() + message.Remove(0, 1);
+        message = RecaseFirst(message, upper: true);
 
         // Suffixes
         if (_random.Prob(0.3f))
@@ -45,5 +56,15 @@ public sealed partial class BoganAccentSystem : EntitySystem
         }
 
         args.Message = message;
+    }
+
+    // модифицированно Citadel
+    private static string RecaseFirst(string message, bool upper)
+    {
+        if (message.Length == 0)
+            return message;
+
+        var first = message[0].ToString();
+        return (upper ? first.ToUpper() : first.ToLower()) + message[1..];
     }
 };

@@ -14,7 +14,7 @@
   category: Unusual
   description: "/ServerInfo/_Orion/SpeciesDescriptions/Dwarf.xml"
   # Arcane-Start
-  minAge: 18
+  minAge: 21 # модифицированно Citadel
   maxAge: 400
   youngAge: 120
   oldAge: 240

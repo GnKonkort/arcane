@@ -559,7 +559,43 @@ namespace Content.Server.NPC.Pathfinding
                 flags |= PathFlags.Blob;
             }
 
+            // модифицированно Citadel
+            if (blackboard.TryGetValue<bool>(NPCBlackboard.NavPreferPublic, out var preferPublic, EntityManager) && preferPublic)
+            {
+                flags |= PathFlags.PreferPublic;
+            }
+
             return flags;
+        }
+
+        // модифицированно Citadel: maintenance, engineering, and atmos airlocks count as tech doors.
+        public bool PolyHasTechDoor(PathPoly poly)
+        {
+            if ((poly.Data.Flags & PathfindingBreadcrumbFlag.Door) == 0x0)
+                return false;
+
+            if (!_gridQuery.TryGetComponent(poly.GraphUid, out var grid))
+                return false;
+
+            foreach (var ent in _maps.GetLocalAnchoredEntities(poly.GraphUid, grid, poly.Box))
+            {
+                if (!_doorQuery.HasComponent(ent))
+                    continue;
+
+                if (!_accessQuery.TryGetComponent(ent, out var reader) || !reader.Enabled || reader.AccessLists.Count == 0)
+                    continue;
+
+                foreach (var list in reader.AccessLists)
+                {
+                    foreach (var tag in list)
+                    {
+                        if (tag.Id is "Maintenance" or "Engineering" or "Atmospherics")
+                            return true;
+                    }
+                }
+            }
+
+            return false;
         }
 
         private async Task<PathResultEvent> GetPath(

@@ -47,6 +47,8 @@
   - подергивает $target за кончик крыла.
   - неосторожно тянет $target за крыло.
   icon: _Arcane/Interface/ErpPanel/pat-wings.png
+  tags: # модифицированно Citadel
+  - Rough
   targetRequirements:
   - !type:SpeciesRequirement
     species:
