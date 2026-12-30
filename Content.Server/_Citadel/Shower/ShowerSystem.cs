@@ -84,6 +84,17 @@ public sealed class ShowerSystem : EntitySystem
         });
     }
 
+    /// <summary>
+    /// Turns the shower on or off. A visitor uses the same switch a player does.
+    /// </summary>
+    public void SetOn(EntityUid uid, bool on, EntityUid user)
+    {
+        if (!TryComp<ShowerComponent>(uid, out var shower) || shower.On == on)
+            return;
+
+        Toggle((uid, shower), user);
+    }
+
     private void Toggle(Entity<ShowerComponent> ent, EntityUid user)
     {
         ent.Comp.On = !ent.Comp.On;

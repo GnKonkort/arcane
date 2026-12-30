@@ -2,6 +2,7 @@ station-beacon-corridor = Corridor
 station-beacon-cafeteria = Cafeteria
 station-beacon-hop-desk = HoP Desk
 station-beacon-rnd-desk = R&D Desk
+station-beacon-shower = Shower
 
 ent-VisitorBeaconCorridor = [General] [Corridor] beacon
     .desc = Marks a common passage. Visitors route their long walks across the station through these beacons.
@@ -15,6 +16,8 @@ ent-VisitorBeaconLibrary = [Service] [Library] beacon
     .desc = Visitors come here to read.
 ent-VisitorBeaconDorm = [Service] [Dorm] beacon
     .desc = Marks a living room. A multitool links it to a lodger monitor.
+ent-VisitorBeaconShower = [Service] [Shower] beacon
+    .desc = Marks a shower room. Dirty visitors wash here.
 ent-VisitorBeaconMedical = [Service] [Medbay] beacon
     .desc = Injured visitors and those who need a doctor come here.
 ent-VisitorBeaconHopDesk = [Service] [HoP desk] beacon

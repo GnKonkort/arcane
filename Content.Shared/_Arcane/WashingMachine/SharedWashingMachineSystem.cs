@@ -884,6 +884,73 @@ public abstract partial class SharedWashingMachineSystem : EntitySystem
     {
     }
 
+    // модифицированно Citadel
+    /// <summary>
+    /// Puts one clothing item into an idle machine. The visitor does not climb in.
+    /// </summary>
+    public bool TryInsertLaundry(EntityUid machine, EntityUid user, EntityUid item)
+    {
+        if (!TryComp<WashingMachineComponent>(machine, out var washer) || washer.WashingMachineState != WashingMachineState.Idle)
+            return false;
+
+        if (!_storage.IsOpen(machine))
+            _storage.OpenStorage(machine);
+
+        if (!CanStuffItemIn((machine, washer), item) || !_storage.IsOpen(machine) || !TryComp<EntityStorageComponent>(machine, out var storage))
+            return false;
+
+        if (storage.Contents.ContainedEntities.Count >= storage.Capacity || storage.Contents.Contains(item))
+            return false;
+
+        if (!_containers.Insert(item, storage.Contents))
+            return false;
+
+        var inside = EnsureComp<InsideEntityStorageComponent>(item);
+        inside.Storage = machine;
+        Dirty(item, inside);
+        _appearance.SetData(machine, StorageVisuals.HasContents, true);
+        return true;
+    }
+
+    // модифицированно Citadel
+    /// <summary>
+    /// Closes an idle machine and starts the wash.
+    /// </summary>
+    public bool TryStartLaundry(EntityUid machine, EntityUid user)
+    {
+        if (!TryComp<WashingMachineComponent>(machine, out var washer))
+            return false;
+
+        if (_storage.IsOpen(machine))
+            _storage.CloseStorage(machine);
+
+        return TryActivate((machine, washer));
+    }
+
+    // модифицированно Citadel
+    /// <summary>
+    /// Takes one item back out of an idle, open machine. Other people's clothes stay inside.
+    /// </summary>
+    public bool TryTakeLaundry(EntityUid machine, EntityUid item)
+    {
+        if (!TryComp<WashingMachineComponent>(machine, out var washer) || washer.WashingMachineState != WashingMachineState.Idle)
+            return false;
+
+        if (HasPersonInside(machine))
+            return false;
+
+        if (!_storage.IsOpen(machine))
+            _storage.OpenStorage(machine);
+
+        if (!TryComp<EntityStorageComponent>(machine, out var storage) || !storage.Contents.Contains(item))
+            return false;
+
+        _storage.Remove(item, machine, storage);
+        _transform.DropNextTo(item, machine);
+        _appearance.SetData(machine, StorageVisuals.HasContents, storage.Contents.ContainedEntities.Count > 0);
+        return true;
+    }
+
     protected bool CanDeleteEntity(EntityUid uid)
     {
         return TryComp(uid, out MetaDataComponent? meta) && meta.EntityLifeStage < EntityLifeStage.Terminating;

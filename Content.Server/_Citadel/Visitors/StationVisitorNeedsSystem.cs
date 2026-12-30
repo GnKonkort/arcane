@@ -1,4 +1,5 @@
 using Content.Server._Citadel.NPC;
+using Content.Server.Nutrition.Components;
 using Content.Server.AlertLevel;
 using Content.Shared._Arcane.ERP;
 using Content.Shared._Citadel.ERP;
@@ -120,7 +121,9 @@ public sealed partial class StationVisitorNeedsSystem : EntitySystem
 
     private VisitorStep ContinueMeal(EntityUid uid, StationVisitorNeedsComponent needs, EntityUid item)
     {
-        if (!TryComp<EdibleComponent>(item, out var edible) || !_inventory.TryBringToHand(uid, item))
+        if (!TryComp<EdibleComponent>(item, out var edible)
+            || HasComp<BadFoodComponent>(item)
+            || !_inventory.TryBringToHand(uid, item))
             return RefuseMeal(uid, needs, item);
 
         if (TryComp<DoAfterComponent>(uid, out var eating) && eating.DoAfters.Count > 0)
@@ -362,7 +365,7 @@ public sealed partial class StationVisitorNeedsSystem : EntitySystem
 
     private bool MatchesNeed(EntityUid uid, EntityUid item, bool wantDrink, bool wantFood, StationVisitorSocialComponent social)
     {
-        if (!TryComp<EdibleComponent>(item, out var edible))
+        if (!TryComp<EdibleComponent>(item, out var edible) || HasComp<BadFoodComponent>(item))
             return false;
 
         if (edible.UtensilRequired || _ingest.IsEmpty((item, edible)))
@@ -389,6 +392,10 @@ public sealed partial class StationVisitorNeedsSystem : EntitySystem
             return false;
 
         if (!proto.Components.ContainsKey("Edible") || !proto.TryComp(out EdibleComponent? edible, _factory))
+            return false;
+
+        // Paper, soap, and other things that can be swallowed but are not food.
+        if (proto.Components.ContainsKey("BadFood"))
             return false;
 
         // Clothing in this build is edible only with special digestion, so a clothing machine is not food.

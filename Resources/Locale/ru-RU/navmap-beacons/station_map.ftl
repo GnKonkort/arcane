@@ -18,6 +18,7 @@ station-visitor-beacon-purpose-bar = бар
 station-visitor-beacon-purpose-library = библиотека
 station-visitor-beacon-purpose-medical = медицинский отдел
 station-visitor-beacon-purpose-dorm = дорм
+station-visitor-beacon-purpose-shower = душевая
 nav-beacon-examine-text =
     Маяк [color={ $enabled ->
         [true] forestgreen]включён

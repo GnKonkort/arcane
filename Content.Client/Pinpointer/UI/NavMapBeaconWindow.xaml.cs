@@ -73,6 +73,7 @@ public sealed partial class NavMapBeaconWindow : FancyWindow
             StationVisitorBeaconPurpose.Dorm => "station-visitor-beacon-purpose-dorm",
             StationVisitorBeaconPurpose.Service => "station-visitor-beacon-purpose-service",
             StationVisitorBeaconPurpose.Corridor => "station-visitor-beacon-purpose-corridor",
+            StationVisitorBeaconPurpose.Shower => "station-visitor-beacon-purpose-shower",
             _ => "station-visitor-beacon-purpose-none",
         };
     }

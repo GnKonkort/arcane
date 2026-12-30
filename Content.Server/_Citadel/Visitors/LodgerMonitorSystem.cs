@@ -18,7 +18,6 @@ using Content.Shared.Storage;
 using Content.Shared.Storage.Components;
 using Content.Shared.Tag;
 using Content.Shared.Tools.Systems;
-using Content.Shared.Wall;
 using Robust.Server.GameObjects;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Map;
@@ -31,7 +30,7 @@ using Robust.Shared.Timing;
 namespace Content.Server._Citadel.Visitors;
 
 /// <summary>
-/// Links a dorm beacon to a lodger monitor, checks the room in front of the monitor, and houses visitors there.
+/// Links a dorm beacon to a lodger monitor, checks the room around that beacon, and houses visitors there.
 /// </summary>
 public sealed partial class LodgerMonitorSystem : EntitySystem
 {
@@ -67,8 +66,8 @@ public sealed partial class LodgerMonitorSystem : EntitySystem
     private readonly Dictionary<EntityUid, EntityUid> _pendingBeacon = new();
     private readonly Dictionary<EntityUid, GuestVisit> _guests = new();
 
-    // Free tiles of each room, refreshed by every check of the monitor.
-    private readonly Dictionary<EntityUid, HashSet<Vector2i>> _rooms = new();
+    // Tiles of each room and the grid of its beacon, refreshed by every check of the monitor.
+    private readonly Dictionary<EntityUid, Room> _rooms = new();
     private TimeSpan _nextCheck;
 
     public override void Initialize()
@@ -215,7 +214,7 @@ public sealed partial class LodgerMonitorSystem : EntitySystem
             return;
         }
 
-        var result = ScanRoom(ent.Owner, out var tiles, out var beds);
+        var result = ScanRoom(ent.Owner, beacon, out var tiles, out var beds);
         ent.Comp.TileCount = tiles;
         ent.Comp.BedCount = beds;
         ent.Comp.RoomState = result;
@@ -225,21 +224,20 @@ public sealed partial class LodgerMonitorSystem : EntitySystem
         UpdateUi(ent);
     }
 
-    private LodgerRoomState ScanRoom(EntityUid monitor, out int tiles, out int beds)
+    /// <summary>
+    /// The room is whatever the flood fill reaches from the tile of the linked beacon. The monitor may hang anywhere.
+    /// </summary>
+    private LodgerRoomState ScanRoom(EntityUid monitor, EntityUid beacon, out int tiles, out int beds)
     {
         tiles = 0;
         beds = 0;
         _rooms.Remove(monitor);
-        var xform = Transform(monitor);
+        var xform = Transform(beacon);
         if (xform.GridUid is not { } gridUid || !TryComp<MapGridComponent>(gridUid, out var grid))
             return LodgerRoomState.NoGrid;
 
-        var facing = _transform.GetWorldRotation(monitor);
-        if (TryComp<WallMountComponent>(monitor, out var mount))
-            facing += mount.Direction;
-
-        var origin = _maps.TileIndicesFor(gridUid, grid, xform.Coordinates);
-        if (!TryFrontTile(gridUid, grid, origin, facing, out var start))
+        var start = _maps.TileIndicesFor(gridUid, grid, xform.Coordinates);
+        if (IsBlocked(gridUid, grid, start))
             return LodgerRoomState.NoFront;
 
         var seen = new HashSet<Vector2i> { start };
@@ -269,28 +267,8 @@ public sealed partial class LodgerMonitorSystem : EntitySystem
             return LodgerRoomState.TooSmall;
         if (beds <= 0)
             return LodgerRoomState.NoBed;
-        _rooms[monitor] = room;
+        _rooms[monitor] = new Room(gridUid, room);
         return LodgerRoomState.Valid;
-    }
-
-    private bool TryFrontTile(EntityUid gridUid, MapGridComponent grid, Vector2i origin, Angle facing, out Vector2i start)
-    {
-        var step = facing.GetCardinalDir().ToVec();
-        start = origin + new Vector2i((int) MathF.Round(step.X), (int) MathF.Round(step.Y));
-        if (!IsBlocked(gridUid, grid, start))
-            return true;
-
-        foreach (var offset in Offsets)
-        {
-            var candidate = origin + offset;
-            if (IsBlocked(gridUid, grid, candidate))
-                continue;
-
-            start = candidate;
-            return true;
-        }
-
-        return false;
     }
 
     private bool IsBlocked(EntityUid gridUid, MapGridComponent grid, Vector2i tile)
@@ -375,10 +353,10 @@ public sealed partial class LodgerMonitorSystem : EntitySystem
 
     private void HouseVisitors()
     {
-        var monitors = EntityQueryEnumerator<LodgerMonitorComponent, TransformComponent>();
-        while (monitors.MoveNext(out var monitorUid, out var monitor, out var monitorXform))
+        var monitors = EntityQueryEnumerator<LodgerMonitorComponent>();
+        while (monitors.MoveNext(out var monitorUid, out var monitor))
         {
-            if (!monitor.Accepting || monitor.RoomState != LodgerRoomState.Valid)
+            if (!monitor.Accepting || monitor.RoomState != LodgerRoomState.Valid || !TryRoomPlace(monitorUid, out var roomXform))
                 continue;
 
             var free = monitor.BedCount - CountLodgers(monitorUid);
@@ -390,10 +368,10 @@ public sealed partial class LodgerMonitorSystem : EntitySystem
             {
                 if (HasComp<LodgerComponent>(visitorUid) || _guests.ContainsKey(visitorUid) || !_drives.IsFree(visitorUid))
                     continue;
-                if (visitorXform.MapID != monitorXform.MapID)
+                if (visitorXform.MapID != roomXform.MapID)
                     continue;
-                if (visitorXform.GridUid != monitorXform.GridUid
-                    && _stations.GetOwningStation(visitorUid, visitorXform) != _stations.GetOwningStation(monitorUid, monitorXform))
+                if (visitorXform.GridUid != roomXform.GridUid
+                    && _stations.GetOwningStation(visitorUid, visitorXform) != _stations.GetOwningStation(monitor.Beacon!.Value, roomXform))
                     continue;
 
                 MakeLodger(visitorUid, visitor, monitorUid);
@@ -481,6 +459,19 @@ public sealed partial class LodgerMonitorSystem : EntitySystem
         return lines;
     }
 
+    /// <summary>
+    /// Where the room is: the place of the linked beacon.
+    /// </summary>
+    private bool TryRoomPlace(EntityUid monitor, out TransformComponent place)
+    {
+        place = default!;
+        if (!TryComp<LodgerMonitorComponent>(monitor, out var linked) || linked.Beacon is not { } beacon || !Exists(beacon))
+            return false;
+
+        place = Transform(beacon);
+        return true;
+    }
+
     private int CountLodgers(EntityUid monitor)
     {
         var count = 0;
@@ -494,20 +485,19 @@ public sealed partial class LodgerMonitorSystem : EntitySystem
         return count;
     }
 
+    /// <summary>
+    /// The tile of the linked beacon, where a pair meets in the room.
+    /// </summary>
     private bool TryRoomSpot(EntityUid monitor, out EntityCoordinates spot)
     {
-        spot = Transform(monitor).Coordinates;
-        var xform = Transform(monitor);
-        if (xform.GridUid is not { } gridUid || !TryComp<MapGridComponent>(gridUid, out var grid))
+        spot = default;
+        if (!_rooms.ContainsKey(monitor)
+            || !TryComp<LodgerMonitorComponent>(monitor, out var linked)
+            || linked.Beacon is not { } beacon
+            || !Exists(beacon))
             return false;
 
-        var facing = _transform.GetWorldRotation(monitor);
-        if (TryComp<WallMountComponent>(monitor, out var mount))
-            facing += mount.Direction;
-        var origin = _maps.TileIndicesFor(gridUid, grid, xform.Coordinates);
-        if (!TryFrontTile(gridUid, grid, origin, facing, out var start))
-            return false;
-        spot = _maps.GridTileToLocal(gridUid, grid, start);
+        spot = Transform(beacon).Coordinates;
         return true;
     }
 
@@ -518,21 +508,20 @@ public sealed partial class LodgerMonitorSystem : EntitySystem
     {
         spot = default;
         if (!_rooms.TryGetValue(monitor, out var room)
-            || Transform(monitor).GridUid is not { } gridUid
-            || !TryComp<MapGridComponent>(gridUid, out var grid))
+            || !TryComp<MapGridComponent>(room.Grid, out var grid))
             return false;
 
         var free = new List<Vector2i>();
-        foreach (var tile in room)
+        foreach (var tile in room.Tiles)
         {
-            if (!HasFurniture(gridUid, grid, tile))
+            if (!HasFurniture(room.Grid, grid, tile))
                 free.Add(tile);
         }
 
         if (free.Count == 0)
             return false;
 
-        spot = _maps.GridTileToLocal(gridUid, grid, _random.Pick(free));
+        spot = _maps.GridTileToLocal(room.Grid, grid, _random.Pick(free));
         return true;
     }
 
@@ -576,13 +565,12 @@ public sealed partial class LodgerMonitorSystem : EntitySystem
     {
         var list = new List<EntityUid>();
         if (!_rooms.TryGetValue(monitor, out var room)
-            || Transform(monitor).GridUid is not { } gridUid
-            || !TryComp<MapGridComponent>(gridUid, out var grid))
+            || !TryComp<MapGridComponent>(room.Grid, out var grid))
             return list;
 
-        foreach (var tile in room)
+        foreach (var tile in room.Tiles)
         {
-            var anchored = _maps.GetAnchoredEntitiesEnumerator(gridUid, grid, tile);
+            var anchored = _maps.GetAnchoredEntitiesEnumerator(room.Grid, grid, tile);
             while (anchored.MoveNext(out var uid))
             {
                 if (uid != null)
@@ -597,10 +585,9 @@ public sealed partial class LodgerMonitorSystem : EntitySystem
     {
         var xform = Transform(uid);
         return _rooms.TryGetValue(monitor, out var room)
-            && xform.GridUid is { } gridUid
-            && gridUid == Transform(monitor).GridUid
-            && TryComp<MapGridComponent>(gridUid, out var grid)
-            && room.Contains(_maps.TileIndicesFor(gridUid, grid, xform.Coordinates));
+            && xform.GridUid == room.Grid
+            && TryComp<MapGridComponent>(room.Grid, out var grid)
+            && room.Tiles.Contains(_maps.TileIndicesFor(room.Grid, grid, xform.Coordinates));
     }
 
     private void UpdateGuests()
@@ -620,10 +607,10 @@ public sealed partial class LodgerMonitorSystem : EntitySystem
         if (!_random.Prob(0.35f))
             return;
 
-        var monitors = EntityQueryEnumerator<LodgerMonitorComponent, TransformComponent>();
-        while (monitors.MoveNext(out var monitorUid, out var monitor, out var monitorXform))
+        var monitors = EntityQueryEnumerator<LodgerMonitorComponent>();
+        while (monitors.MoveNext(out var monitorUid, out var monitor))
         {
-            if (monitor.RoomState != LodgerRoomState.Valid || !TryPickHost(monitorUid, out var host))
+            if (monitor.RoomState != LodgerRoomState.Valid || !TryRoomPlace(monitorUid, out var roomXform) || !TryPickHost(monitorUid, out var host))
                 continue;
 
             var visitors = EntityQueryEnumerator<StationVisitorComponent, TransformComponent>();
@@ -633,9 +620,9 @@ public sealed partial class LodgerMonitorSystem : EntitySystem
                     continue;
                 if (_timing.CurTime < visitor.NextVisit || !_drives.IsFree(visitorUid))
                     continue;
-                if (visitorXform.MapID != monitorXform.MapID)
+                if (visitorXform.MapID != roomXform.MapID)
                     continue;
-                if (_stations.GetOwningStation(visitorUid, visitorXform) != _stations.GetOwningStation(monitorUid, monitorXform))
+                if (_stations.GetOwningStation(visitorUid, visitorXform) != _stations.GetOwningStation(monitor.Beacon!.Value, roomXform))
                     continue;
                 _guests[visitorUid] = new GuestVisit
                 {
@@ -767,6 +754,8 @@ public sealed partial class LodgerMonitorSystem : EntitySystem
         if (TryComp<StationVisitorComponent>(uid, out var visitor))
             visitor.NextGlobalWander = _timing.CurTime + TimeSpan.FromMinutes(1);
     }
+
+    private sealed record Room(EntityUid Grid, HashSet<Vector2i> Tiles);
 
     private sealed class GuestVisit
     {

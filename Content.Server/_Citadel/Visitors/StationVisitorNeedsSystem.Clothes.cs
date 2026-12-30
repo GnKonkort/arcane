@@ -30,6 +30,10 @@ public sealed partial class StationVisitorNeedsSystem
         if (!TryComp<StationVisitorNeedsComponent>(uid, out var needs) || !TryComp<StationVisitorSocialComponent>(uid, out var social))
             return false;
 
+        // Clothes taken off for a wash are put back by the wash itself.
+        if (TryComp<StationVisitorHygieneComponent>(uid, out var hygiene) && (hygiene.HeldClothes.Count > 0 || hygiene.InMachine.Count > 0))
+            return false;
+
         if (!NeedsClothes(uid))
         {
             needs.UndressedSince = TimeSpan.Zero;

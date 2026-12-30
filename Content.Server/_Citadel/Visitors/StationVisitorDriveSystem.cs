@@ -1,6 +1,7 @@
 using Content.Server.NPC.Components;
 using Content.Server.NPC.HTN;
 using Content.Server.NPC.Systems;
+using Content.Shared._Citadel.Shower;
 using Content.Shared._Citadel.Visitors;
 using Robust.Shared.Containers;
 using Robust.Shared.Map;
@@ -20,6 +21,9 @@ public sealed class StationVisitorDriveSystem : EntitySystem
     // A corridor beacon on the way is passed, not reached, so visitors do not queue for its tile.
     public const float TransitRange = 2f;
     private const float CloseArriveRange = 0.6f;
+
+    // The shower does not block its tile. Stop near the shower, which sits at the tile center.
+    public const float ShowerArriveRange = 0.2f;
     private const float FirstBlock = 20f;
     private const float LongestBlock = 160f;
     private const float OverdueBlock = 120f;
@@ -42,6 +46,7 @@ public sealed class StationVisitorDriveSystem : EntitySystem
     [Dependency] private readonly StationVisitorOrderSystem _orders = default!;
     [Dependency] private readonly StationVisitorPersonalitySystem _personality = default!;
     [Dependency] private readonly StationVisitorSocialSystem _social = default!;
+    [Dependency] private readonly StationVisitorHygieneSystem _hygiene = default!;
     [Dependency] private readonly StationVisitorSystem _visitors = default!;
 
     private DriveEntry[] _pyramid = [];
@@ -84,6 +89,9 @@ public sealed class StationVisitorDriveSystem : EntitySystem
             new(VisitorDrive.Order, _orders.WantsWait, _orders.FindWait, _orders.WaitStep, _orders.StopWait, Retry: 10f),
             new(VisitorDrive.Escort, _mind.WantsEscort, _mind.FindEscortMove, _mind.EscortStep, Limit: 300f),
             new(VisitorDrive.Errand, _beacons.WantsErrand, _beacons.FindErrand, _beacons.TripStep, _beacons.ClearTrip),
+
+            // Dirt on the body or the clothes. Below injury and an open order, above company and wandering.
+            new(VisitorDrive.Hygiene, _hygiene.WantsHygiene, _hygiene.FindHygiene, _hygiene.HygieneStep, _hygiene.StopHygiene, Limit: 420f),
 
             // Company.
             new(VisitorDrive.Visit, _lodgers.WantsVisit, _lodgers.FindVisitMove, _lodgers.VisitStep, _lodgers.StopVisit, Patient: true),
@@ -258,9 +266,13 @@ public sealed class StationVisitorDriveSystem : EntitySystem
         {
             if (visitor.TravelTarget is { } goal)
                 StartTrip(uid, visitor, drive, goal);
+            if (drive.Current == VisitorDrive.Hygiene)
+                _hygiene.ShowerDebug($"find ok {ToPrettyString(uid)} target={visitor.TravelTarget} entity={visitor.TravelEntity}");
             return VisitorStep.Done;
         }
 
+        if (drive.Current == VisitorDrive.Hygiene)
+            _hygiene.ShowerDebug($"find failed {ToPrettyString(uid)}");
         Fail(uid, visitor, drive);
         return VisitorStep.Failed;
     }
@@ -278,7 +290,11 @@ public sealed class StationVisitorDriveSystem : EntitySystem
         }
 
         if (visitor.RouteFailed)
+        {
+            if (drive.Current == VisitorDrive.Hygiene)
+                _hygiene.ShowerDebug($"path failed {ToPrettyString(uid)} route failed, detour");
             return Detour(uid, visitor, drive);
+        }
 
         // Without a target there is nowhere to walk, unless somebody stopped the visitor halfway.
         if (visitor.TravelTarget is not { } target)
@@ -291,6 +307,11 @@ public sealed class StationVisitorDriveSystem : EntitySystem
         var range = visitor.RouteTransit
             ? TransitRange
             : drive.Current is VisitorDrive.SexWalk or VisitorDrive.Room or VisitorDrive.Visit ? CloseArriveRange : ArriveRange;
+        if (!visitor.RouteTransit
+            && drive.Current == VisitorDrive.Hygiene
+            && visitor.TravelEntity is { } shower
+            && HasComp<ShowerComponent>(shower))
+            range = ShowerArriveRange;
         if (xform.Coordinates.TryDistance(EntityManager, target, out var distance) && distance <= range)
             return Arrive(visitor, drive);
 
@@ -301,14 +322,20 @@ public sealed class StationVisitorDriveSystem : EntitySystem
             steering = _steering.Register(uid, target);
             steering.Range = range;
             steering.DirectMove = visitor.RouteDirect;
+            if (drive.Current == VisitorDrive.Hygiene)
+                _hygiene.ShowerDebug($"approach {ToPrettyString(uid)} dist={distance:0.00} range={range:0.00} target={target}");
             return VisitorStep.Running;
         }
+
+        steering.Range = range;
 
         switch (steering.Status)
         {
             case SteeringStatus.InRange:
                 return Arrive(visitor, drive);
             case SteeringStatus.NoPath:
+                if (drive.Current == VisitorDrive.Hygiene)
+                    _hygiene.ShowerDebug($"path failed {ToPrettyString(uid)} steering no path");
                 return Detour(uid, visitor, drive);
             default:
                 return VisitorStep.Running;
@@ -397,6 +424,8 @@ public sealed class StationVisitorDriveSystem : EntitySystem
             return VisitorStep.Running;
         }
 
+        if (drive.Current == VisitorDrive.Hygiene)
+            _hygiene.ShowerDebug($"path failed {ToPrettyString(uid)} detour gave up");
         Fail(uid, visitor, drive);
         return VisitorStep.Failed;
     }

@@ -91,6 +91,9 @@ public sealed partial class StationVisitorMindSystem
 
     public bool WantsDress(EntityUid uid)
     {
+        if (TryComp<StationVisitorHygieneComponent>(uid, out var hygiene) && (hygiene.HeldClothes.Count > 0 || hygiene.InMachine.Count > 0))
+            return false;
+
         return TryComp<StationVisitorSocialComponent>(uid, out var social) && social.StoredClothes.Count > 0;
     }
 

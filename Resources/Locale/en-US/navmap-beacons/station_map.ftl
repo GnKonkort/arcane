@@ -29,6 +29,7 @@ station-visitor-beacon-purpose-bar = bar
 station-visitor-beacon-purpose-library = library
 station-visitor-beacon-purpose-medical = medical department
 station-visitor-beacon-purpose-dorm = dorm
+station-visitor-beacon-purpose-shower = shower
 nav-beacon-examine-text = It is [color={$enabled ->
     [true] forestgreen]on
     *[false] crimson]off

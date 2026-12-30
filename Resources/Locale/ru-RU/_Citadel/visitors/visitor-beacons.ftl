@@ -2,6 +2,7 @@ station-beacon-corridor = Коридор
 station-beacon-cafeteria = Столовая
 station-beacon-hop-desk = Стойка ГП
 station-beacon-rnd-desk = Стойка РНД
+station-beacon-shower = Душевая
 
 ent-VisitorBeaconCorridor = [Общий] [Коридор] маяк
     .desc = Отмечает общий проход. Через такие маяки посетители строят длинную дорогу по станции.
@@ -15,6 +16,8 @@ ent-VisitorBeaconLibrary = [Сервис] [Библиотека] маяк
     .desc = Сюда посетители приходят читать.
 ent-VisitorBeaconDorm = [Сервис] [Дорм] маяк
     .desc = Отмечает жилую комнату. Мультитул связывает его с монитором постояльца.
+ent-VisitorBeaconShower = [Сервис] [Душевая] маяк
+    .desc = Отмечает душевую. Сюда приходят испачканные посетители.
 ent-VisitorBeaconMedical = [Сервис] [Медотсек] маяк
     .desc = Сюда приходят раненые посетители и те, кому нужна помощь врача.
 ent-VisitorBeaconHopDesk = [Сервис] [Стойка ГП] маяк

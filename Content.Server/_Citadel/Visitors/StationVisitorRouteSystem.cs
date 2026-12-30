@@ -24,6 +24,7 @@ public sealed class StationVisitorRouteSystem : EntitySystem
     [Dependency] private readonly SharedMapSystem _maps = default!;
     [Dependency] private readonly SharedTransformSystem _transform = default!;
     [Dependency] private readonly IRobustRandom _random = default!;
+    [Dependency] private readonly StationVisitorHygieneSystem _hygiene = default!;
 
     private readonly Dictionary<EntityUid, RouteJob> _jobs = new();
 
@@ -64,11 +65,16 @@ public sealed class StationVisitorRouteSystem : EntitySystem
                 if (TryStartSample(uid, visitor, job))
                     continue;
 
+                if (TryComp<StationVisitorDriveComponent>(uid, out var failedDrive) && failedDrive.Current == VisitorDrive.Hygiene)
+                    _hygiene.ShowerDebug($"route failed {ToPrettyString(uid)} path={path?.Result.ToString() ?? "null"} target={job.Target}");
+
                 FailRoute(visitor);
                 finished.Add(uid);
                 continue;
             }
 
+            if (TryComp<StationVisitorDriveComponent>(uid, out var okDrive) && okDrive.Current == VisitorDrive.Hygiene)
+                _hygiene.ShowerDebug($"route ok {ToPrettyString(uid)} target={job.Current}");
             Accept(visitor, job.Current);
             finished.Add(uid);
         }

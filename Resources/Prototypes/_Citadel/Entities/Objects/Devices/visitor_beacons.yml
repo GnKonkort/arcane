@@ -65,6 +65,17 @@
     purpose: Dorm
 
 - type: entity
+  parent: [ BaseVisitorBeacon, DefaultStationBeaconService ]
+  id: VisitorBeaconShower
+  name: "[Service] [Shower] beacon"
+  description: Marks a shower room. Dirty visitors wash here.
+  components:
+  - type: StationVisitorBeacon
+    purpose: Shower
+  - type: NavMapBeacon
+    defaultText: station-beacon-shower
+
+- type: entity
   parent: [ BaseVisitorBeacon, DefaultStationBeaconMedbay ]
   id: VisitorBeaconMedical
   name: "[Service] [Medbay] beacon"

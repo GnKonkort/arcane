@@ -18,4 +18,5 @@ public enum StationVisitorBeaconPurpose : byte
     Dorm,
     Service,
     Corridor,
+    Shower,
 }
