@@ -1,188 +1,112 @@
 using Content.Goobstation.Shared.Vehicles;
-using Content.Server.NPC.HTN;
 using Content.Server.Shuttles.Components;
 using Content.Shared._Citadel.Visitors;
+using Content.Shared._Shitmed.Medical.Surgery;
+using Content.Shared.Audio.Jukebox;
+using Content.Shared.Bed.Components;
 using Content.Shared.Buckle.Components;
+using Content.Shared.DoAfter;
+using Content.Shared.Pinpointer;
+using Content.Shared.Shuttles.Components;
 using Robust.Shared.Map;
+using Robust.Shared.Random;
 
 namespace Content.Server._Citadel.Visitors;
 
 public sealed partial class StationVisitorSystem
 {
+    private const float WheelchairReach = 1.4f;
+    private const float LeaveRange = 1.8f;
+    private const float SamePlaceRange = 6f;
+    private const int FavoriteWeight = 4;
+    private static readonly TimeSpan WanderCooldown = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan WanderRetry = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan StrapPatience = TimeSpan.FromMinutes(5);
+
     public void SetMoveTarget(EntityUid uid, EntityCoordinates target)
     {
         if (TryComp<StationVisitorComponent>(uid, out var visitor))
             visitor.TravelTarget = target;
-
-        if (TryComp<HTNComponent>(uid, out var htn))
-        {
-            htn.Enabled = true;
-            htn.Blackboard.SetValue("VisitorMoveTarget", target);
-        }
     }
 
-    public bool WantsLeisureSit(EntityUid uid)
-    {
-        return TryComp<StationVisitorComponent>(uid, out var visitor)
-            && !visitor.Leaving
-            && visitor.FollowTarget == null
-            && !visitor.NeedsWheelchair
-            && visitor.SitUntil <= _timing.CurTime
-            && _timing.CurTime >= visitor.NextLeisure
-            && !_buckle.IsBuckled(uid);
-    }
-
-    public bool FindLeisureChair(EntityUid uid)
-    {
-        if (!TryComp<StationVisitorComponent>(uid, out var visitor) || !TryComp<TransformComponent>(uid, out var xform))
-            return false;
-
-        visitor.NextLeisure = _timing.CurTime + TimeSpan.FromSeconds(_random.NextFloat(8f, 16f));
-        foreach (var strap in _lookup.GetEntitiesInRange<StrapComponent>(xform.Coordinates, 3.5f))
-        {
-            if (strap.Comp.BuckledEntities.Count > 0 || HasComp<Content.Goobstation.Shared.Vehicles.VehicleComponent>(strap))
-                continue;
-
-            SetMoveTarget(uid, Transform(strap).Coordinates);
-            return true;
-        }
-
-        return false;
-    }
-
-    public bool LeisureSit(EntityUid uid)
-    {
-        if (!TryComp<StationVisitorComponent>(uid, out var visitor) || !TryComp<TransformComponent>(uid, out var xform))
-            return false;
-
-        return TrySit(uid, visitor, xform);
-    }
-
-    public bool LeisureSitDone(EntityUid uid)
+    /// <summary>
+    /// Walks to a thing and keeps an eye on it: the trip follows it when it moves and ends when it is taken.
+    /// </summary>
+    public void SetMoveTarget(EntityUid uid, EntityUid target)
     {
         if (!TryComp<StationVisitorComponent>(uid, out var visitor))
-            return true;
+            return;
 
-        if (visitor.SitUntil > _timing.CurTime)
-            return false;
-
-        if (_buckle.IsBuckled(uid) && visitor.SitUntil != TimeSpan.Zero)
-        {
-            _buckle.TryUnbuckle(uid, uid, popup: false);
-            visitor.SitUntil = TimeSpan.Zero;
-            visitor.NextLeisure = _timing.CurTime + TimeSpan.FromSeconds(_random.NextFloat(20f, 40f));
-        }
-
-        return true;
+        visitor.TravelTarget = Transform(target).Coordinates;
+        visitor.TravelEntity = target;
     }
 
-    public bool WantsListen(EntityUid uid)
+    public bool WantsLeave(EntityUid uid)
     {
         return TryComp<StationVisitorComponent>(uid, out var visitor)
-            && !visitor.Leaving
-            && visitor.ListenUntil <= _timing.CurTime
-            && _timing.CurTime >= visitor.NextListen;
+            && visitor.Leaving
+            && visitor.LeaveGoal != null
+            && !_social.IsHeld(uid);
     }
 
-    public bool FindJukebox(EntityUid uid)
+    public bool FindLeave(EntityUid uid)
     {
-        if (!TryComp<StationVisitorComponent>(uid, out var visitor) || !TryComp<TransformComponent>(uid, out var xform))
+        if (!TryComp<StationVisitorComponent>(uid, out var visitor) || visitor.LeaveGoal is not { } goal)
             return false;
 
-        TryListen(uid, visitor, xform);
-        if (visitor.TravelTarget is not { } target)
-            return false;
-
-        SetMoveTarget(uid, target);
+        SetMoveTarget(uid, goal);
         return true;
     }
 
-    public bool ListenDone(EntityUid uid)
+    /// <summary>
+    /// The visitor is removed as soon as it is close enough, so standing here means the spot itself is closed off.
+    /// </summary>
+    public VisitorStep LeaveStep(EntityUid uid)
     {
-        return !TryComp<StationVisitorComponent>(uid, out var visitor) || visitor.ListenUntil <= _timing.CurTime;
+        return TryComp<StationVisitorComponent>(uid, out var visitor)
+            && visitor.LeaveGoal is { } goal
+            && Transform(uid).Coordinates.TryDistance(EntityManager, goal, out var distance)
+            && distance <= LeaveRange
+                ? VisitorStep.Running
+                : VisitorStep.Failed;
     }
 
-    public bool FindWander(EntityUid uid)
+    public void StopLeave(EntityUid uid, bool failed)
     {
-        if (!TryComp<StationVisitorComponent>(uid, out var visitor) || !TryComp<TransformComponent>(uid, out var xform))
-            return false;
+        if (failed && TryComp<StationVisitorComponent>(uid, out var visitor))
+            visitor.LeaveGoal = null;
+    }
 
-        UpdateDestination(uid, visitor, xform);
-        if (visitor.TravelTarget is not { } target)
-            return false;
+    public void StandUp(Entity<StationVisitorComponent> ent)
+    {
+        if (_buckle.IsBuckled(ent) && !IsInWheelchair(ent))
+            _buckle.TryUnbuckle(ent, ent, popup: false);
 
-        SetMoveTarget(uid, target);
-        return true;
+        ent.Comp.SitUntil = TimeSpan.Zero;
     }
 
     public bool WantsDisembark(EntityUid uid)
     {
-        return TryComp<StationVisitorComponent>(uid, out var visitor)
-            && !visitor.Leaving
-            && visitor.FollowTarget == null
-            && TryComp<TransformComponent>(uid, out var xform)
-            && xform.GridUid != null
-            && HasComp<Content.Server.Shuttles.Components.ArrivalsShuttleComponent>(xform.GridUid.Value)
-            && !HasComp<Content.Shared.Shuttles.Components.FTLComponent>(xform.GridUid.Value);
+        return Transform(uid).GridUid is { } grid
+            && HasComp<ArrivalsShuttleComponent>(grid)
+            && !HasComp<FTLComponent>(grid);
     }
 
     public bool FindDisembark(EntityUid uid)
     {
-        if (!TryComp<StationVisitorComponent>(uid, out var visitor) || !TryComp<TransformComponent>(uid, out var xform) || xform.GridUid == null)
+        var xform = Transform(uid);
+        if (!TryComp<ArrivalsShuttleComponent>(xform.GridUid, out var shuttle))
             return false;
 
-        if (!TryComp<Content.Server.Shuttles.Components.ArrivalsShuttleComponent>(xform.GridUid.Value, out var shuttle))
-            return false;
+        if (!TryPickSpawn(xform.MapID, shuttle.Station, out var coords))
+        {
+            if (!TryPickBeacon(uid, xform, out var beacon))
+                return false;
 
-        if (!TryPickSpawn(xform.MapID, shuttle.Station, out var coords) && !TryPickBeacon(uid, xform, out coords))
-            return false;
+            coords = Transform(beacon).Coordinates;
+        }
 
         SetMoveTarget(uid, coords);
-        return true;
-    }
-
-    public bool WantsWheelchair(EntityUid uid)
-    {
-        return TryComp<StationVisitorComponent>(uid, out var visitor)
-            && visitor.NeedsWheelchair
-            && !visitor.Leaving
-            && !IsInWheelchair(uid);
-    }
-
-    public bool FindWheelchair(EntityUid uid)
-    {
-        if (!TryComp<StationVisitorComponent>(uid, out var visitor) || !TryComp<TransformComponent>(uid, out var xform))
-            return false;
-
-        EntityUid? closest = null;
-        var closestDist = float.MaxValue;
-        var chairs = EntityQueryEnumerator<VehicleComponent, TransformComponent>();
-        while (chairs.MoveNext(out var chair, out var vehicle, out var chairXform))
-        {
-            if (MetaData(chair).EntityPrototype?.ID is not ("VehicleWheelchair" or "VehicleHoverchair"))
-                continue;
-
-            if (vehicle.Driver != null || chairXform.MapID != xform.MapID)
-                continue;
-
-            if (!xform.Coordinates.TryDistance(EntityManager, chairXform.Coordinates, out var dist) || dist >= closestDist)
-                continue;
-
-            closest = chair;
-            closestDist = dist;
-        }
-
-        if (closest == null)
-            return false;
-
-        if (closestDist <= 1.4f)
-        {
-            StandUp((uid, visitor));
-            _buckle.TryBuckle(uid, uid, closest.Value, popup: false);
-            return false;
-        }
-
-        SetMoveTarget(uid, Transform(closest.Value).Coordinates);
         return true;
     }
 
@@ -200,22 +124,387 @@ public sealed partial class StationVisitorSystem
         return true;
     }
 
-    public bool WantsWatchLeave(EntityUid uid)
+    /// <summary>
+    /// Someone else is busy with the visitor: a talk window, an intimate act, or a strap the visitor did not take itself.
+    /// </summary>
+    public bool WantsHold(EntityUid uid)
     {
-        return TryComp<StationVisitorComponent>(uid, out var visitor)
-            && visitor.TravelTarget != null
-            && TryComp<StationVisitorSocialComponent>(uid, out var social)
-            && social.WatchTarget == null
-            && social.NextWatchAllowed > _timing.CurTime
-            && !_social.IsHeld(uid);
+        return _social.IsHeld(uid) || IsStrappedByOther(uid);
     }
 
-    public bool FindWatchLeave(EntityUid uid)
+    public VisitorStep HoldStep(EntityUid uid)
     {
-        if (!TryComp<StationVisitorComponent>(uid, out var visitor) || visitor.TravelTarget is not { } target)
+        return WantsHold(uid) ? VisitorStep.Running : VisitorStep.Done;
+    }
+
+    private bool IsStrappedByOther(EntityUid uid)
+    {
+        if (!TryComp<BuckleComponent>(uid, out var buckle)
+            || buckle.BuckledTo is not { } strap
+            || HasComp<VehicleComponent>(strap)
+            || !TryComp<StationVisitorComponent>(uid, out var visitor)
+            || visitor.SitUntil != TimeSpan.Zero)
             return false;
 
-        SetMoveTarget(uid, target);
+        if (TryComp<StationVisitorNeedsComponent>(uid, out var needs) && needs.Chair == strap)
+            return false;
+
+        if ((HasComp<OperatingTableComponent>(strap) || HasComp<HealOnBuckleComponent>(strap)) && _beacons.WantsTreatment(uid))
+            return true;
+
+        return buckle.BuckleTime is { } since && _timing.CurTime - since < StrapPatience;
+    }
+
+    public bool WantsWheelchair(EntityUid uid)
+    {
+        return TryComp<StationVisitorComponent>(uid, out var visitor)
+            && visitor.NeedsWheelchair
+            && !IsInWheelchair(uid);
+    }
+
+    public bool FindWheelchair(EntityUid uid)
+    {
+        if (!TryFindWheelchair(Transform(uid), out var chair, out _))
+            return false;
+
+        SetMoveTarget(uid, chair);
+        return true;
+    }
+
+    public VisitorStep WheelchairStep(EntityUid uid)
+    {
+        return TryTakeWheelchair(uid) ? VisitorStep.Done : VisitorStep.Failed;
+    }
+
+    private bool TryTakeWheelchair(EntityUid uid)
+    {
+        if (!TryComp<StationVisitorComponent>(uid, out var visitor)
+            || !TryFindWheelchair(Transform(uid), out var chair, out var distance)
+            || distance > WheelchairReach)
+            return false;
+
+        StandUp((uid, visitor));
+        return _buckle.TryBuckle(uid, uid, chair, popup: false);
+    }
+
+    private bool TryFindWheelchair(TransformComponent xform, out EntityUid closest, out float closestDist)
+    {
+        closest = default;
+        closestDist = float.MaxValue;
+        var chairs = EntityQueryEnumerator<VehicleComponent, TransformComponent>();
+        while (chairs.MoveNext(out var chair, out var vehicle, out var chairXform))
+        {
+            if (vehicle.Driver != null || chairXform.MapID != xform.MapID)
+                continue;
+
+            if (MetaData(chair).EntityPrototype?.ID is not ("VehicleWheelchair" or "VehicleHoverchair"))
+                continue;
+
+            if (!xform.Coordinates.TryDistance(EntityManager, chairXform.Coordinates, out var dist) || dist >= closestDist)
+                continue;
+
+            closest = chair;
+            closestDist = dist;
+        }
+
+        return closest.IsValid();
+    }
+
+    /// <summary>
+    /// A short rest on a free seat nearby. A visitor left on a seat by another drive is stood up here too.
+    /// </summary>
+    public bool WantsSeat(EntityUid uid)
+    {
+        if (!TryComp<StationVisitorComponent>(uid, out var visitor))
+            return false;
+
+        if (_buckle.IsBuckled(uid))
+            return !IsInWheelchair(uid);
+
+        return !visitor.NeedsWheelchair && _timing.CurTime >= visitor.NextLeisure;
+    }
+
+    public bool FindSeat(EntityUid uid)
+    {
+        if (_buckle.IsBuckled(uid))
+            return true;
+
+        foreach (var strap in _lookup.GetEntitiesInRange<StrapComponent>(Transform(uid).Coordinates, 3.5f))
+        {
+            if (strap.Comp.BuckledEntities.Count > 0 || HasComp<VehicleComponent>(strap))
+                continue;
+
+            SetMoveTarget(uid, strap.Owner);
+            return true;
+        }
+
+        return false;
+    }
+
+    public VisitorStep SeatStep(EntityUid uid)
+    {
+        if (!TryComp<StationVisitorComponent>(uid, out var visitor))
+            return VisitorStep.Failed;
+
+        if (!_buckle.IsBuckled(uid))
+            return TrySit(uid, visitor) ? VisitorStep.Running : VisitorStep.Failed;
+
+        if (visitor.SitUntil > _timing.CurTime)
+            return VisitorStep.Running;
+
+        StandUp((uid, visitor));
+        visitor.NextLeisure = _timing.CurTime + TimeSpan.FromSeconds(_random.NextFloat(20f, 40f));
+        return VisitorStep.Done;
+    }
+
+    private bool TrySit(EntityUid uid, StationVisitorComponent visitor)
+    {
+        foreach (var strap in _lookup.GetEntitiesInRange<StrapComponent>(Transform(uid).Coordinates, 1.8f))
+        {
+            if (strap.Comp.BuckledEntities.Count > 0 || HasComp<VehicleComponent>(strap))
+                continue;
+
+            if (!_buckle.TryBuckle(uid, uid, strap, popup: false))
+                continue;
+
+            visitor.SitUntil = _timing.CurTime + TimeSpan.FromSeconds(_random.NextFloat(18f, 40f));
+            return true;
+        }
+
+        return false;
+    }
+
+    public bool WantsListen(EntityUid uid)
+    {
+        return TryComp<StationVisitorComponent>(uid, out var visitor)
+            && (visitor.ListenUntil > _timing.CurTime || _timing.CurTime >= visitor.NextListen);
+    }
+
+    public bool FindJukebox(EntityUid uid)
+    {
+        foreach (var jukebox in _lookup.GetEntitiesInRange<JukeboxComponent>(Transform(uid).Coordinates, 6f))
+        {
+            if (!jukebox.Comp.Active || !jukebox.Comp.Playing)
+                continue;
+
+            SetMoveTarget(uid, jukebox.Owner);
+            return true;
+        }
+
+        return false;
+    }
+
+    public VisitorStep ListenStep(EntityUid uid)
+    {
+        if (!TryComp<StationVisitorComponent>(uid, out var visitor))
+            return VisitorStep.Failed;
+
+        if (visitor.ListenUntil == TimeSpan.Zero)
+            visitor.ListenUntil = _timing.CurTime + TimeSpan.FromSeconds(_random.NextFloat(12f, 24f));
+
+        if (visitor.ListenUntil > _timing.CurTime)
+            return VisitorStep.Running;
+
+        StopListening(uid, false);
+        return VisitorStep.Done;
+    }
+
+    public void StopListening(EntityUid uid, bool failed)
+    {
+        if (!TryComp<StationVisitorComponent>(uid, out var visitor) || visitor.ListenUntil == TimeSpan.Zero)
+            return;
+
+        visitor.ListenUntil = TimeSpan.Zero;
+        visitor.NextListen = _timing.CurTime + TimeSpan.FromSeconds(_random.NextFloat(40f, 80f));
+    }
+
+    /// <summary>
+    /// Now and then an idle visitor decides to go somewhere else instead of staying here.
+    /// </summary>
+    private void UpdateWander(EntityUid uid, StationVisitorComponent visitor)
+    {
+        if (visitor.GlobalWander)
+            return;
+
+        if (!CanStartWander(uid, visitor))
+        {
+            visitor.WanderReady = false;
+            return;
+        }
+
+        if (visitor.WanderReady || _timing.CurTime < visitor.NextGlobalWander || _timing.CurTime < visitor.NextDestination)
+            return;
+
+        visitor.NextDestination = _timing.CurTime + TimeSpan.FromSeconds(_random.NextFloat(15f, 40f));
+        visitor.WanderReady = _random.Prob(0.5f) && !IsBeingHandled(uid);
+    }
+
+    private bool CanStartWander(EntityUid uid, StationVisitorComponent visitor)
+    {
+        if (!_drives.CanLeavePlace(uid) || !_lodgers.CanGoOut(uid))
+            return false;
+
+        if (visitor.NeedsWheelchair && !IsInWheelchair(uid))
+            return false;
+
+        return !TryComp<StationVisitorMindComponent>(uid, out var mind) || mind.PauseTravelUntil <= _timing.CurTime;
+    }
+
+    private bool IsBeingHandled(EntityUid uid)
+    {
+        var query = EntityQueryEnumerator<ActiveDoAfterComponent, DoAfterComponent>();
+        while (query.MoveNext(out _, out _, out var doAfters))
+        {
+            foreach (var doAfter in doAfters.DoAfters.Values)
+            {
+                if (doAfter.Args.Target == uid && !doAfter.Cancelled && !doAfter.Completed)
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    public bool WantsWander(EntityUid uid)
+    {
+        return TryComp<StationVisitorComponent>(uid, out var visitor) && (visitor.WanderReady || visitor.GlobalWander);
+    }
+
+    public bool FindWander(EntityUid uid)
+    {
+        if (!TryComp<StationVisitorComponent>(uid, out var visitor))
+            return false;
+
+        if (visitor.WanderGoal is not { } goal || !Exists(goal))
+        {
+            if (!TryPickWanderGoal(uid, visitor, Transform(uid), out goal))
+                return false;
+
+            visitor.WanderReady = false;
+            visitor.GlobalWander = true;
+            visitor.WanderGoal = goal;
+        }
+
+        SetMoveTarget(uid, goal);
+        return true;
+    }
+
+    public VisitorStep WanderStep(EntityUid uid)
+    {
+        if (!TryComp<StationVisitorComponent>(uid, out var visitor) || visitor.WanderGoal is not { } goal)
+            return VisitorStep.Failed;
+
+        visitor.PreviousPlace = visitor.CurrentPlace;
+        visitor.CurrentPlace = goal;
+        _lodgers.StartOuting(uid);
+        EndWander(uid, visitor, true);
+        return VisitorStep.Done;
+    }
+
+    /// <summary>
+    /// The trip was given up or interrupted. A place that could not be reached is left alone for a while.
+    /// </summary>
+    public void StopWander(EntityUid uid, bool failed)
+    {
+        if (!TryComp<StationVisitorComponent>(uid, out var visitor))
+            return;
+
+        visitor.WanderReady = false;
+        if (!visitor.GlobalWander)
+            return;
+
+        if (failed && visitor.WanderGoal is { } goal)
+            _beacons.Avoid(uid, goal);
+        EndWander(uid, visitor, false);
+    }
+
+    private void EndWander(EntityUid uid, StationVisitorComponent visitor, bool arrived)
+    {
+        visitor.WanderGoal = null;
+        visitor.GlobalWander = false;
+        visitor.NextGlobalWander = _timing.CurTime + (_lodgers.OutingPause(uid, arrived) ?? (arrived ? WanderCooldown : WanderRetry));
+    }
+
+    private bool TryPickWanderGoal(EntityUid uid, StationVisitorComponent visitor, TransformComponent xform, out EntityUid goal)
+    {
+        // A lodger goes out to use a place, and there is nothing to use in a corridor.
+        if (!HasComp<LodgerComponent>(uid) && _random.Prob(0.25f) && _corridors.TryPickCorridor(uid, xform, corridor => CanWanderTo(uid, visitor, xform, corridor), out goal))
+            return true;
+
+        return TryPickBeacon(uid, xform, out goal);
+    }
+
+    private bool CanWanderTo(EntityUid uid, StationVisitorComponent visitor, TransformComponent xform, EntityUid beacon)
+    {
+        if (beacon == visitor.CurrentPlace || beacon == visitor.PreviousPlace || _beacons.IsAvoided(uid, beacon))
+            return false;
+
+        var place = Transform(beacon).Coordinates;
+        return !_transform.InRange(xform.Coordinates, place, SamePlaceRange) && !Crowded(place);
+    }
+
+    private bool TryPickBeacon(EntityUid uid, TransformComponent xform, out EntityUid beacon)
+    {
+        beacon = default;
+        if (!TryComp<StationVisitorComponent>(uid, out var visitor))
+            return false;
+
+        var station = _stations.GetOwningStation(uid, xform);
+        var options = new List<EntityUid>();
+        var known = new List<EntityUid>();
+        var query = EntityQueryEnumerator<NavMapBeaconComponent, TransformComponent>();
+        while (query.MoveNext(out var candidate, out var nav, out var beaconXform))
+        {
+            if (!nav.Enabled || beaconXform.MapID != xform.MapID || !_beacons.IsWanderDestination(candidate))
+                continue;
+
+            if (station != null && _stations.GetOwningStation(candidate, beaconXform) != station)
+                continue;
+
+            if (CanWanderTo(uid, visitor, xform, candidate))
+                options.Add(candidate);
+            else if (candidate == visitor.PreviousPlace && !_beacons.IsAvoided(uid, candidate))
+                known.Add(candidate);
+        }
+
+        // With only two places on the station the previous one is still better than standing still forever.
+        if (options.Count == 0)
+            options = known;
+        if (options.Count == 0)
+            return false;
+
+        if (_needs.HearsAlert(uid)
+            && TryPickNamed(options, ["station-beacon-service", "station-beacon-bar", "station-beacon-dorms", "station-beacon-library"], out beacon))
+            return true;
+
+        // The favorite place only gets extra tickets, so any other one can still come up.
+        foreach (var option in options.ToArray())
+        {
+            if (!_personality.IsFavorite(uid, option))
+                continue;
+
+            for (var ticket = 1; ticket < FavoriteWeight; ticket++)
+                options.Add(option);
+        }
+
+        beacon = _random.Pick(options);
+        return true;
+    }
+
+    private bool TryPickNamed(List<EntityUid> options, string[] names, out EntityUid beacon)
+    {
+        beacon = default;
+        var named = new List<EntityUid>();
+        foreach (var option in options)
+        {
+            if (TryComp<NavMapBeaconComponent>(option, out var nav) && nav.DefaultText is { } text && Array.IndexOf(names, text.ToString()) >= 0)
+                named.Add(option);
+        }
+
+        if (named.Count == 0)
+            return false;
+
+        beacon = _random.Pick(named);
         return true;
     }
 }

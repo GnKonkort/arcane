@@ -5,7 +5,6 @@ using Content.Server.Atmos.EntitySystems;
 using Content.Server.Chat.Systems;
 using Content.Shared._Citadel.Visitors;
 using Content.Shared.Item;
-using Content.Shared.Access.Components;
 using Content.Shared.Access.Systems;
 using Content.Shared.Atmos;
 using Content.Shared.Atmos.Components;
@@ -13,7 +12,6 @@ using Content.Shared.Buckle;
 using Content.Shared.Buckle.Components;
 using Content.Shared.Chat;
 using Content.Shared.Doors.Components;
-using Content.Shared.Damage.Components;
 using Content.Shared.Fluids.Components;
 using Content.Shared.Humanoid;
 using Content.Shared.Interaction;
@@ -25,7 +23,6 @@ using Content.Shared.NPC.Components;
 using Content.Shared.NPC.Systems;
 using Content.Shared.Nutrition;
 using Content.Shared.Nutrition.Components;
-using Content.Shared.Paper;
 using Content.Shared.Pinpointer;
 using Content.Shared.Stealth;
 using Content.Shared.Stealth.Components;
@@ -44,7 +41,7 @@ namespace Content.Server._Citadel.Visitors;
 /// </summary>
 public sealed partial class StationVisitorMindSystem : EntitySystem
 {
-    private static readonly TimeSpan AmbientCooldown = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan PuddlePause = TimeSpan.FromMinutes(2);
     private const string NanoTrasenFaction = "NanoTrasen";
 
     // Creatures that scare visitors whatever faction they belong to.
@@ -87,8 +84,9 @@ public sealed partial class StationVisitorMindSystem : EntitySystem
     [Dependency] private readonly NpcInventorySystem _npcInventory = default!;
     [Dependency] private readonly SharedIdCardSystem _idCard = default!;
     [Dependency] private readonly StationVisitorSystem _visitors = default!;
-    [Dependency] private readonly StationVisitorNeedsSystem _needs = default!;
+    [Dependency] private readonly StationVisitorBeaconSystem _beacons = default!;
     [Dependency] private readonly StationVisitorSocialSystem _social = default!;
+    [Dependency] private readonly StationVisitorSpeechSystem _speech = default!;
     [Dependency] private readonly NpcFactionSystem _factions = default!;
     [Dependency] private readonly MobStateSystem _mobState = default!;
 
@@ -119,15 +117,10 @@ public sealed partial class StationVisitorMindSystem : EntitySystem
         mind.PauseTravelUntil = _timing.CurTime + TimeSpan.FromSeconds(1.6f);
     }
 
-    public bool TryAmbientSpeak(EntityUid uid, string text)
+    public void LookAt(EntityUid uid, EntityUid target)
     {
-        var mind = EnsureComp<StationVisitorMindComponent>(uid);
-        if (_timing.CurTime < mind.NextComplain)
-            return false;
-
-        mind.NextComplain = _timing.CurTime + AmbientCooldown;
-        Speak(uid, text);
-        return true;
+        if (TryComp<StationVisitorMindComponent>(uid, out var mind))
+            mind.LookTarget = target;
     }
 
     public void Remember(EntityUid uid, string key, string fact)
@@ -139,31 +132,13 @@ public sealed partial class StationVisitorMindSystem : EntitySystem
         mind.LastMemory = fact;
     }
 
-    public bool HoldsTravel(EntityUid uid)
-    {
-        if (IsAvoidingThreat(uid))
-            return false;
-
-        if (!TryComp<StationVisitorMindComponent>(uid, out var mind))
-            return false;
-
-        if (mind.PauseTravelUntil > _timing.CurTime || mind.Activity == StationVisitorActivity.Arriving)
-            return true;
-
-        if (mind.Activity is not (StationVisitorActivity.WaitingOrder or StationVisitorActivity.Reading))
-            return false;
-
-        return !(TryComp<StationVisitorNeedsComponent>(uid, out var needs) && needs.Choice == StationVisitorChoice.Clothes && needs.Seeking);
-    }
-
     public void ReleaseForSex(EntityUid uid)
     {
         if (!TryComp<StationVisitorMindComponent>(uid, out var mind))
             return;
 
         mind.PauseTravelUntil = TimeSpan.Zero;
-        if (mind.Activity != StationVisitorActivity.Sheltering)
-            mind.Activity = StationVisitorActivity.None;
+        mind.Activity = StationVisitorActivity.None;
     }
 
     public bool IsAvoidingThreat(EntityUid uid)
@@ -176,12 +151,10 @@ public sealed partial class StationVisitorMindSystem : EntitySystem
         if (visitor.Leaving)
             return false;
 
-        if (TryComp<StationVisitorSocialComponent>(uid, out var held) && (held.TalkUser != null || held.ErpPartner != null || held.Topic == "Sex" || held.WatchTarget != null))
+        if (!TryComp<StationVisitorSocialComponent>(uid, out var social) || IsWithSomeone(social))
             return false;
 
         var mind = EnsureComp<StationVisitorMindComponent>(uid);
-        if (!TryComp<StationVisitorSocialComponent>(uid, out var social))
-            return false;
 
         if (_timing.CurTime < mind.NextThreatCheck && mind.Threat == null && mind.ThreatPlace == null)
             return mind.AvoidUntil > _timing.CurTime && visitor.TravelTarget != null;
@@ -213,8 +186,6 @@ public sealed partial class StationVisitorMindSystem : EntitySystem
         mind.ThreatPlace = Transform(threat).Coordinates;
         mind.LookTarget = threat;
         mind.AvoidUntil = _timing.CurTime + TimeSpan.FromSeconds(6);
-        mind.Activity = StationVisitorActivity.SeekingHelp;
-        mind.ActivityUntil = mind.AvoidUntil;
         visitor.FollowTarget = null;
 
         var distance = social.Character switch
@@ -225,7 +196,7 @@ public sealed partial class StationVisitorMindSystem : EntitySystem
         };
         LeaveSeat(uid, visitor);
         FleeFrom(uid, visitor, mind, xform, threat, distance);
-        if (Complain(uid, mind, beast ? "station-visitor-mind-beast" : "station-visitor-mind-threat")
+        if (_speech.Urgent(uid, beast ? "beast" : "threat", threat)
             && beast
             && social.Character == StationVisitorCharacter.Shy)
             _chat.TryEmoteWithChat(uid, "Scream", ignoreActionBlocker: true);
@@ -240,17 +211,15 @@ public sealed partial class StationVisitorMindSystem : EntitySystem
         if (!Exists(attacker) || attacker == uid)
             return;
 
+        // The threat drive picks the way out from the remembered place.
         var mind = EnsureComp<StationVisitorMindComponent>(uid);
-        var xform = Transform(uid);
         mind.Threat = attacker;
+        mind.ThreatPlace = Transform(attacker).Coordinates;
         mind.LookTarget = attacker;
         mind.AvoidUntil = _timing.CurTime + TimeSpan.FromSeconds(10);
-        mind.Activity = StationVisitorActivity.SeekingHelp;
-        mind.ActivityUntil = mind.AvoidUntil;
         mind.NextDangerMove = TimeSpan.Zero;
         visitor.FollowTarget = null;
         LeaveSeat(uid, visitor);
-        FleeFrom(uid, visitor, mind, xform, attacker, 7f);
     }
 
     public bool ShouldDelayAlertLeave(EntityUid uid)
@@ -261,7 +230,6 @@ public sealed partial class StationVisitorMindSystem : EntitySystem
         if (mind.AlertReactUntil == TimeSpan.Zero)
         {
             mind.AlertReactUntil = _timing.CurTime + TimeSpan.FromSeconds(_random.NextFloat(8f, 14f));
-            mind.Activity = StationVisitorActivity.Sheltering;
             return true;
         }
 
@@ -273,7 +241,7 @@ public sealed partial class StationVisitorMindSystem : EntitySystem
         if (visitor.Task is not (StationVisitorTask.ReplaceOrgan or StationVisitorTask.AttachArm or StationVisitorTask.Heal))
             return;
 
-        Speak(uid, Loc.GetString("station-visitor-mind-treated"));
+        _speech.SayLater(uid, "treated", 3f);
     }
 
     public bool TryFarewell(EntityUid uid, StationVisitorComponent visitor)
@@ -290,8 +258,7 @@ public sealed partial class StationVisitorMindSystem : EntitySystem
             if (!social.Contacts.Contains(Name(other.Owner)))
                 continue;
 
-            mind.LookTarget = other.Owner;
-            Speak(uid, Loc.GetString(visitor.Recalled ? "station-visitor-mind-recall-bye" : "station-visitor-mind-bye", ("name", Name(other.Owner))));
+            _speech.Answer(uid, visitor.Recalled ? "recall-bye" : "bye", other.Owner, ("name", Name(other.Owner)));
             return true;
         }
 
@@ -338,9 +305,7 @@ public sealed partial class StationVisitorMindSystem : EntitySystem
         if (TryComp<FlammableComponent>(uid, out var burning) && burning.OnFire)
         {
             MaybeStepAway(uid, visitor, mind, xform, 4f);
-            Complain(uid, mind, "station-visitor-mind-fire");
-            mind.Activity = StationVisitorActivity.SeekingHelp;
-            mind.ActivityUntil = _timing.CurTime + TimeSpan.FromSeconds(6);
+            _speech.Urgent(uid, "fire");
             return true;
         }
 
@@ -354,19 +319,12 @@ public sealed partial class StationVisitorMindSystem : EntitySystem
                 return false;
 
             MaybeStepAway(uid, visitor, mind, xform, social.Character == StationVisitorCharacter.Aggressive ? 2.5f : 4.5f);
-            Complain(uid, mind, "station-visitor-mind-fire");
+            _speech.Urgent(uid, "fire");
             return true;
         }
 
-        var air = _atmosphere.GetTileMixture((uid, xform), excite: false);
-        var badAir = air == null || air.Pressure < Atmospherics.HazardLowPressure || air.Temperature > Atmospherics.T0C + 60f || air.Temperature < Atmospherics.T0C - 20f;
-        if (TryComp<HumanoidAppearanceComponent>(uid, out var humanoid) && humanoid.Species == "Vox" && air != null && air.Pressure < Atmospherics.WarningLowPressure)
-            badAir = true;
-
-        if (badAir)
+        if (HasBadAir(uid))
         {
-            mind.Activity = StationVisitorActivity.SeekingHelp;
-            mind.ActivityUntil = _timing.CurTime + TimeSpan.FromSeconds(8);
             if (_timing.CurTime >= mind.NextDangerMove)
             {
                 mind.NextDangerMove = _timing.CurTime + TimeSpan.FromSeconds(2);
@@ -376,9 +334,8 @@ public sealed partial class StationVisitorMindSystem : EntitySystem
                     StepAway(uid, visitor, xform, 5f);
             }
 
-            if (Complain(uid, mind, "station-visitor-mind-air"))
+            if (_speech.Urgent(uid, "air"))
                 _chat.TryEmoteWithChat(uid, "Scream", ignoreActionBlocker: true);
-            _visitors.SyncVisitor(uid);
             return true;
         }
 
@@ -387,7 +344,7 @@ public sealed partial class StationVisitorMindSystem : EntitySystem
             if (corpse.Owner == uid || corpse.Comp.CurrentState != MobState.Dead)
                 continue;
 
-            if (Complain(uid, mind, social.Character == StationVisitorCharacter.Shy ? "station-visitor-mind-corpse-shy" : "station-visitor-mind-corpse"))
+            if (HasComp<HumanoidAppearanceComponent>(corpse) && _speech.Urgent(uid, "dead"))
                 _chat.TryEmoteWithChat(uid, social.Character == StationVisitorCharacter.Shy ? "Scream" : "Sigh", ignoreActionBlocker: true);
             if (social.Character == StationVisitorCharacter.Shy)
                 MaybeStepAway(uid, visitor, mind, xform, 4f);
@@ -396,15 +353,15 @@ public sealed partial class StationVisitorMindSystem : EntitySystem
         }
 
         // Nearby people and puddles do not pull a visitor off a seat or away from one they chose.
-        var seated = IsSeated(uid) || _needs.IsResting(uid);
+        var seated = IsSeated(uid);
 
         if (!seated && _timing.CurTime >= mind.NextPuddle)
         {
             foreach (var puddle in _lookup.GetEntitiesInRange<PuddleComponent>(xform.Coordinates, 0.8f))
             {
-                mind.NextPuddle = _timing.CurTime + AmbientCooldown;
+                mind.NextPuddle = _timing.CurTime + PuddlePause;
                 StepAway(uid, visitor, xform, 1.6f);
-                Complain(uid, mind, "station-visitor-mind-puddle");
+                _speech.Remark(uid, "puddle");
                 _ = puddle;
                 return true;
             }
@@ -426,148 +383,20 @@ public sealed partial class StationVisitorMindSystem : EntitySystem
         return false;
     }
 
-    private bool TrySpeciesCare(EntityUid uid, StationVisitorComponent visitor, StationVisitorMindComponent mind, StationVisitorSocialComponent social, TransformComponent xform)
+    /// <summary>
+    /// Thin, burning hot, or freezing air where the visitor stands.
+    /// </summary>
+    public bool HasBadAir(EntityUid uid)
     {
-        if (!TryComp<HumanoidAppearanceComponent>(uid, out var humanoid) || humanoid.Species != "Plasmaman")
-            return false;
-
-        var suited = _inventory.TryGetSlotEntity(uid, "jumpsuit", out _)
-            && _inventory.TryGetSlotEntity(uid, "head", out _);
-        if (suited)
-            return false;
-
-        mind.Activity = StationVisitorActivity.SeekingHelp;
-        mind.ActivityUntil = _timing.CurTime + TimeSpan.FromSeconds(10);
-        if (Complain(uid, mind, "station-visitor-mind-plasma"))
-            _chat.TryEmoteWithChat(uid, "Scream", ignoreActionBlocker: true);
-        if (_visitors.TryBeacon(uid, xform, "station-beacon-service", out var coords))
-        {
-            visitor.TravelTarget = coords;
-            _visitors.SyncVisitor(uid);
-        }
-
-        _ = social;
-        return true;
-    }
-
-    private bool TryInjury(EntityUid uid, StationVisitorComponent visitor, StationVisitorMindComponent mind, StationVisitorSocialComponent social, TransformComponent xform)
-    {
-        if (!TryComp<DamageableComponent>(uid, out var damage) || damage.TotalDamage < 35)
-            return false;
-
-        if (visitor.TravelTarget != null && mind.Activity == StationVisitorActivity.SeekingHelp)
+        var air = _atmosphere.GetTileMixture((uid, Transform(uid)), excite: false);
+        if (air == null || air.Pressure < Atmospherics.HazardLowPressure || air.Temperature > Atmospherics.T0C + 60f || air.Temperature < Atmospherics.T0C - 20f)
             return true;
 
-        if (!_visitors.TryBeacon(uid, xform, "station-beacon-medbay", out var coords)
-            && !_visitors.TryBeacon(uid, xform, "station-beacon-medical", out coords))
-            return false;
-
-        mind.Activity = StationVisitorActivity.SeekingHelp;
-        mind.ActivityUntil = _timing.CurTime + TimeSpan.FromSeconds(20);
-        visitor.TravelTarget = coords;
-        Complain(uid, mind, social.Character is StationVisitorCharacter.Shy or StationVisitorCharacter.Calm
-            ? "station-visitor-mind-hurt-shy"
-            : "station-visitor-mind-hurt");
-        _visitors.SyncVisitor(uid);
-        return true;
+        return air.Pressure < Atmospherics.WarningLowPressure && TryComp<HumanoidAppearanceComponent>(uid, out var humanoid) && humanoid.Species == "Vox";
     }
 
-    private bool TryOrderWait(EntityUid uid, StationVisitorComponent visitor, StationVisitorMindComponent mind, StationVisitorSocialComponent social, TransformComponent xform)
+    private void TryDress(EntityUid uid, StationVisitorSocialComponent social)
     {
-        if (!visitor.NeedKnown || visitor.Completed || visitor.Leaving)
-        {
-            if (mind.Activity == StationVisitorActivity.WaitingOrder)
-                mind.Activity = StationVisitorActivity.None;
-            return false;
-        }
-
-        if (visitor.Task is not (StationVisitorTask.Drink or StationVisitorTask.Dish))
-            return false;
-
-        var beacon = visitor.Task == StationVisitorTask.Drink ? "station-beacon-bar" : "station-beacon-kitchen";
-        if (visitor.TravelTarget == null && _visitors.TryBeacon(uid, xform, beacon, out var coords))
-        {
-            visitor.TravelTarget = coords;
-            _visitors.SyncVisitor(uid);
-        }
-
-        if (visitor.TravelTarget is { } travel && xform.Coordinates.TryDistance(EntityManager, travel, out var dist) && dist > 2.2f)
-            return true;
-
-        visitor.TravelTarget = null;
-        mind.Activity = StationVisitorActivity.WaitingOrder;
-        mind.ActivityUntil = _timing.CurTime + TimeSpan.FromSeconds(30);
-        TrySitNearby(uid, visitor, xform);
-        if (_timing.CurTime >= mind.NextAmbient)
-        {
-            mind.NextAmbient = _timing.CurTime + AmbientCooldown;
-            Speak(uid, Loc.GetString(visitor.Task == StationVisitorTask.Drink ? "station-visitor-mind-wait-drink" : "station-visitor-mind-wait-dish"));
-        }
-
-        _ = social;
-        _visitors.SyncVisitor(uid);
-        return true;
-    }
-
-    private bool TryEscortWait(EntityUid uid, StationVisitorComponent visitor, StationVisitorMindComponent mind, TransformComponent xform)
-    {
-        if (visitor.Task != StationVisitorTask.Escort || visitor.Completed || visitor.Leaving)
-            return false;
-
-        if (!_visitors.TryBeacon(uid, xform, "station-beacon-docking-arm", out var coords)
-            && !_visitors.TryBeacon(uid, xform, "station-beacon-evac", out coords))
-            return false;
-
-        visitor.TravelTarget = coords;
-        mind.Activity = StationVisitorActivity.WaitingOrder;
-        mind.ActivityUntil = _timing.CurTime + TimeSpan.FromSeconds(24);
-        _visitors.SyncVisitor(uid);
-        return true;
-    }
-
-    private bool TryReading(EntityUid uid, StationVisitorComponent visitor, StationVisitorMindComponent mind, StationVisitorSocialComponent social, TransformComponent xform)
-    {
-        var bookworm = StationVisitorPersonality.Has(social.Traits, StationVisitorTrait.Bookworm) || social.Character == StationVisitorCharacter.Shy;
-        if (!bookworm || _timing.CurTime < mind.NextReading)
-            return false;
-
-        if (!_visitors.NearBeacon(uid, xform, "station-beacon-library", 6f))
-            return false;
-
-        EntityUid? book = null;
-        foreach (var item in _lookup.GetEntitiesInRange<PaperComponent>(xform.Coordinates, 2.5f))
-        {
-            book = item.Owner;
-            break;
-        }
-
-        if (book == null || !_transform.InRange(uid, book.Value, 1.6f))
-        {
-            if (book != null)
-            {
-                visitor.TravelTarget = Transform(book.Value).Coordinates;
-                _visitors.SyncVisitor(uid);
-                return true;
-            }
-
-            return false;
-        }
-
-        _npcInventory.TryPickupLoose(uid, book.Value);
-        TrySitNearby(uid, visitor, xform);
-        mind.Activity = StationVisitorActivity.Reading;
-        mind.ActivityUntil = _timing.CurTime + TimeSpan.FromSeconds(_random.NextFloat(20f, 40f));
-        mind.NextReading = mind.ActivityUntil + AmbientCooldown;
-        visitor.TravelTarget = null;
-        _visitors.SyncVisitor(uid);
-        return true;
-    }
-
-    private bool TryDress(EntityUid uid, StationVisitorComponent visitor, StationVisitorMindComponent mind, StationVisitorSocialComponent social)
-    {
-        if (social.StoredClothes.Count == 0)
-            return false;
-
         foreach (var item in social.StoredClothes.ToArray())
         {
             if (!_social.CanRecover(uid, item) || !_transform.InRange(uid, item, 16f))
@@ -579,66 +408,14 @@ public sealed partial class StationVisitorMindSystem : EntitySystem
 
             if (!_npcInventory.IsWornOrCarried(uid, item) && !_transform.InRange(uid, item, 2f))
             {
-                var place = Transform(item).Coordinates;
-                if (visitor.TravelTarget is not { } current || !current.TryDistance(EntityManager, place, out var away) || away > 3f)
-                    visitor.TravelTarget = place;
-
-                if (mind.Activity != StationVisitorActivity.Dressing)
-                {
-                    mind.Activity = StationVisitorActivity.Dressing;
-                    mind.ActivityUntil = _timing.CurTime + TimeSpan.FromSeconds(16);
-                }
-
-                _visitors.SyncVisitor(uid);
-                return true;
+                _visitors.SetMoveTarget(uid, item);
+                return;
             }
 
             _social.TryRestoreItem(uid, social, item);
             social.StoredClothes.Remove(item);
             social.StoredSlots.Remove(item);
         }
-
-        mind.Activity = StationVisitorActivity.None;
-        return false;
-    }
-
-    private bool TryPeople(EntityUid uid, StationVisitorComponent visitor, StationVisitorMindComponent mind, StationVisitorSocialComponent social, TransformComponent xform)
-    {
-        foreach (var person in _lookup.GetEntitiesInRange<ActorComponent>(xform.Coordinates, 5f))
-        {
-            if (!_idCard.TryFindIdCard(person.Owner, out var card))
-                continue;
-
-            var title = card.Comp.LocalizedJobTitle ?? string.Empty;
-            var hurt = TryComp<DamageableComponent>(uid, out var damage) && damage.TotalDamage > 20;
-            if (hurt && (title.Contains("Medic", StringComparison.OrdinalIgnoreCase) || title.Contains("Врач", StringComparison.OrdinalIgnoreCase) || title.Contains("Medical", StringComparison.OrdinalIgnoreCase)))
-            {
-                mind.LookTarget = person.Owner;
-                Complain(uid, mind, "station-visitor-mind-medic");
-                return true;
-            }
-
-            if (title.Contains("Janitor", StringComparison.OrdinalIgnoreCase) || title.Contains("Уборщик", StringComparison.OrdinalIgnoreCase))
-            {
-                Complain(uid, mind, "station-visitor-mind-janitor");
-                return false;
-            }
-        }
-
-        if (_random.Prob(0.2f))
-        {
-            foreach (var other in _lookup.GetEntitiesInRange<StationVisitorComponent>(xform.Coordinates, 4f))
-            {
-                if (other.Owner == uid || other.Comp.Leaving)
-                    continue;
-
-                Complain(uid, mind, "station-visitor-mind-rumor");
-                mind.LookTarget = other.Owner;
-                return false;
-            }
-        }
-
-        return false;
     }
 
     private void TryIdleGesture(EntityUid uid, StationVisitorMindComponent mind, StationVisitorSocialComponent social)
@@ -701,7 +478,6 @@ public sealed partial class StationVisitorMindSystem : EntitySystem
 
     private void LeaveSeat(EntityUid uid, StationVisitorComponent visitor)
     {
-        _needs.InterruptRest(uid);
         if (!IsSeated(uid))
             return;
 
@@ -727,7 +503,6 @@ public sealed partial class StationVisitorMindSystem : EntitySystem
         visitor.TravelTarget = xform.Coordinates.Offset(_random.NextVector2(distance * 0.6f, distance));
         visitor.RouteChecked = visitor.TravelTarget;
         visitor.RouteReady = true;
-        _visitors.SyncVisitor(uid);
     }
 
     private void FleeFromPlace(EntityUid uid, StationVisitorComponent visitor, StationVisitorMindComponent mind, TransformComponent xform, EntityCoordinates place, float distance)
@@ -743,7 +518,6 @@ public sealed partial class StationVisitorMindSystem : EntitySystem
         visitor.TravelTarget = _transform.ToCoordinates(new MapCoordinates(self.Position + direction * distance, self.MapId));
         visitor.RouteChecked = visitor.TravelTarget;
         visitor.RouteReady = true;
-        _visitors.SyncVisitor(uid);
     }
 
     private void FleeFrom(EntityUid uid, StationVisitorComponent visitor, StationVisitorMindComponent mind, TransformComponent xform, EntityUid threat, float distance)
@@ -769,7 +543,6 @@ public sealed partial class StationVisitorMindSystem : EntitySystem
         visitor.TravelTarget = _transform.ToCoordinates(new MapCoordinates(self.Position + direction * distance, self.MapId));
         visitor.RouteChecked = visitor.TravelTarget;
         visitor.RouteReady = true;
-        _visitors.SyncVisitor(uid);
     }
 
     private bool TryFindThreat(EntityUid uid, StationVisitorSocialComponent social, TransformComponent xform, out EntityUid threat, out bool beast)
@@ -919,12 +692,12 @@ public sealed partial class StationVisitorMindSystem : EntitySystem
         return false;
     }
 
-    private void TrySitNearby(EntityUid uid, StationVisitorComponent visitor, TransformComponent xform)
+    public void TrySitNearby(EntityUid uid)
     {
-        if (_buckle.IsBuckled(uid))
+        if (_buckle.IsBuckled(uid) || !TryComp<StationVisitorComponent>(uid, out var visitor))
             return;
 
-        foreach (var strap in _lookup.GetEntitiesInRange<StrapComponent>(xform.Coordinates, 2.5f))
+        foreach (var strap in _lookup.GetEntitiesInRange<StrapComponent>(Transform(uid).Coordinates, 2.5f))
         {
             if (strap.Comp.BuckledEntities.Count > 0 || HasComp<VehicleComponent>(strap))
                 continue;
@@ -935,21 +708,5 @@ public sealed partial class StationVisitorMindSystem : EntitySystem
                 return;
             }
         }
-    }
-
-    private bool Complain(EntityUid uid, StationVisitorMindComponent mind, string key)
-    {
-        if (_timing.CurTime < mind.NextComplain)
-            return false;
-
-        mind.NextComplain = _timing.CurTime + AmbientCooldown;
-        Speak(uid, Loc.GetString(key));
-        return true;
-    }
-
-    private void Speak(EntityUid uid, string text)
-    {
-        _chat.TrySendInGameICMessage(uid, text, InGameICChatType.Speak, false, checkRadioPrefix: false, ignoreActionBlocker: true);
-        NoteSpoke(uid);
     }
 }

@@ -15,7 +15,9 @@ public sealed class LodgerMonitorBuiState : BoundUserInterfaceState
     public bool Accepting;
     public int TileCount;
     public int BedCount;
+    public int Occupied;
     public string Status = string.Empty;
+    public string Beacon = string.Empty;
     public List<LodgerMonitorEntry> Lodgers = new();
     public List<string> Tasks = new();
 }

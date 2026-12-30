@@ -9,7 +9,5 @@ public sealed partial class StationVisitorBeaconTripComponent : Component
     public EntityUid? Beacon;
     public StationVisitorBeaconPurpose Purpose;
     public TimeSpan? ArrivedAt;
-    public float DamageOnArrival;
     public Dictionary<EntityUid, TimeSpan> AvoidUntil = new();
-    public TimeSpan NextPurposeCheck;
 }

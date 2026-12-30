@@ -52,7 +52,9 @@ public sealed partial class StationVisitorPersonalitySystem : EntitySystem
     [Dependency] private readonly SharedBodySystem _body = default!;
     [Dependency] private readonly SharedErpPanelSystem _erp = default!;
     [Dependency] private readonly MobStateSystem _mobState = default!;
-    [Dependency] private readonly StationVisitorMindSystem _mind = default!;
+    [Dependency] private readonly StationVisitorBeaconSystem _beacons = default!;
+    [Dependency] private readonly StationVisitorSpeechSystem _speech = default!;
+    [Dependency] private readonly StationVisitorSystem _visitors = default!;
 
     public void InitializeVisitor(EntityUid uid, string jobId)
     {
@@ -72,51 +74,44 @@ public sealed partial class StationVisitorPersonalitySystem : EntitySystem
         social.NextPersonality = _timing.CurTime + TimeSpan.FromSeconds(_random.NextFloat(6f, 14f));
     }
 
-    public bool IsBusy(EntityUid uid)
+    /// <summary>
+    /// The one kind of place this visitor likes most. It follows from traits, species, and character, so a visitor who comes back likes the same place.
+    /// The name narrows a purpose down to one kind of beacon.
+    /// </summary>
+    private (StationVisitorBeaconPurpose Purpose, string? Name) FavoritePlace(EntityUid uid, StationVisitorSocialComponent social)
     {
-        return TryComp<StationVisitorSocialComponent>(uid, out var social)
-            && (social.FleeUntil > _timing.CurTime || social.PersonalityTarget != null);
-    }
+        if (StationVisitorPersonality.Has(social.Traits, StationVisitorTrait.Alcoholic))
+            return (StationVisitorBeaconPurpose.Bar, null);
+        if (StationVisitorPersonality.Has(social.Traits, StationVisitorTrait.Bookworm))
+            return (StationVisitorBeaconPurpose.Library, null);
 
-    public string[] PreferredBeacons(EntityUid uid, StationVisitorSocialComponent social)
-    {
         if (TryComp<HumanoidAppearanceComponent>(uid, out var humanoid))
         {
             if (humanoid.Species == "Diona")
-                return ["station-beacon-botany"];
+                return (StationVisitorBeaconPurpose.Service, "station-beacon-botany");
             if (humanoid.Species == "Vox")
-                return ["station-beacon-service", "station-beacon-library"];
+                return (StationVisitorBeaconPurpose.Service, null);
             if (humanoid.Species == "Reptilian")
-                return ["station-beacon-bar", "station-beacon-dorms"];
+                return (StationVisitorBeaconPurpose.Bar, null);
         }
 
-        if (StationVisitorPersonality.Has(social.Traits, StationVisitorTrait.Alcoholic))
-            return ["station-beacon-bar"];
-        if (StationVisitorPersonality.Has(social.Traits, StationVisitorTrait.Bookworm) || social.Character == StationVisitorCharacter.Shy)
-            return ["station-beacon-library", "station-beacon-chapel"];
-        if (social.Character == StationVisitorCharacter.Lively)
-            return ["station-beacon-theater", "station-beacon-bar", "station-beacon-service"];
-        if (social.Character == StationVisitorCharacter.Aggressive)
-            return ["station-beacon-bar", "station-beacon-theater"];
-        if (social.Character == StationVisitorCharacter.Calm)
-            return ["station-beacon-chapel", "station-beacon-library", "station-beacon-dorms"];
-        if (social.Character == StationVisitorCharacter.Curious)
-            return ["station-beacon-library", "station-beacon-botany", "station-beacon-service"];
-        return ["station-beacon-bar", "station-beacon-kitchen", "station-beacon-service"];
+        return social.Character switch
+        {
+            StationVisitorCharacter.Shy or StationVisitorCharacter.Curious => (StationVisitorBeaconPurpose.Library, null),
+            StationVisitorCharacter.Lively => (StationVisitorBeaconPurpose.Service, "station-beacon-theater"),
+            StationVisitorCharacter.Aggressive => (StationVisitorBeaconPurpose.Bar, null),
+            StationVisitorCharacter.Calm => (StationVisitorBeaconPurpose.Service, "station-beacon-chapel"),
+            _ => (StationVisitorBeaconPurpose.Cafeteria, null),
+        };
     }
 
-    public string Line(StationVisitorSocialComponent social, string kind, int variants = 2)
+    public bool IsFavorite(EntityUid uid, EntityUid beacon)
     {
-        var pick = variants <= 1 ? 1 : _random.Next(1, variants + 1);
-        return Loc.GetString($"station-visitor-{StationVisitorPersonality.Key(social.Character)}-{kind}-{pick}");
-    }
+        if (!TryComp<StationVisitorSocialComponent>(uid, out var social))
+            return false;
 
-    public string ExposureLine(StationVisitorSocialComponent social, bool genitals)
-    {
-        if (social.Horny)
-            return Loc.GetString(genitals ? "station-visitor-horny-genitals" : "station-visitor-horny-breasts");
-
-        return Line(social, genitals ? "genitals" : "breasts");
+        var (purpose, name) = FavoritePlace(uid, social);
+        return _beacons.Serves(beacon, purpose, name);
     }
 
     public float Interest(EntityUid item, StationVisitorSocialComponent social)
@@ -159,66 +154,14 @@ public sealed partial class StationVisitorPersonalitySystem : EntitySystem
         return traits;
     }
 
-    private bool TryFleeExposure(EntityUid uid, StationVisitorComponent visitor, StationVisitorSocialComponent social, TransformComponent xform)
-    {
-        if (social.Character != StationVisitorCharacter.Shy || social.Horny)
-            return social.FleeUntil > _timing.CurTime && visitor.TravelTarget != null;
-
-        if (social.FleeUntil > _timing.CurTime)
-            return visitor.TravelTarget != null;
-
-        foreach (var other in _lookup.GetEntitiesInRange<HumanoidAppearanceComponent>(xform.Coordinates, 7f))
-        {
-            if (other.Owner == uid || !_mobState.IsAlive(other))
-                continue;
-            if (!CanSee(uid, xform, other.Owner))
-                continue;
-            if (!StationVisitorExposure.IntimateVisible(other.Owner, EntityManager))
-                continue;
-
-            var away = xform.Coordinates.Offset(_random.NextVector2(4f, 7f));
-            visitor.TravelTarget = away;
-            social.FleeUntil = _timing.CurTime + TimeSpan.FromSeconds(16);
-            _mind.TryAmbientSpeak(uid, Line(social, "flee"));
-            return true;
-        }
-
-        return false;
-    }
-
-    private bool ContinuePending(EntityUid uid, StationVisitorComponent visitor, StationVisitorSocialComponent social, EntityUid target)
-    {
-        if (!_transform.InRange(uid, target, 1.6f))
-        {
-            visitor.TravelTarget = Transform(target).Coordinates;
-            return true;
-        }
-
-        visitor.TravelTarget = null;
-        social.PersonalityTarget = null;
-        if (_inventory.TryPickupLoose(uid, target))
-        {
-            if (IsAlcohol(target) && StationVisitorPersonality.Has(social.Traits, StationVisitorTrait.Alcoholic))
-                TryDrink(uid, target);
-            else
-                _inventory.TryStow(uid, target);
-        }
-
-        return true;
-    }
-
-    private bool TryGraffiti(EntityUid uid, StationVisitorComponent visitor, TransformComponent xform)
+    private bool TryGraffiti(TransformComponent xform)
     {
         var decal = _random.Pick(Graffiti);
         var spot = xform.Coordinates.Offset(new Vector2(-0.5f, -0.5f));
-        if (!_decals.TryAddDecal(decal, spot, out _, Color.FromHex("#3a3a3a"), cleanable: true))
-            return false;
-
-        visitor.TravelTarget = null;
-        return true;
+        return _decals.TryAddDecal(decal, spot, out _, Color.FromHex("#3a3a3a"), cleanable: true);
     }
 
-    private void TryCollectItems(EntityUid uid, StationVisitorComponent visitor, StationVisitorSocialComponent social, TransformComponent xform)
+    private void TryCollectItems(EntityUid uid, StationVisitorSocialComponent social, TransformComponent xform)
     {
         if (!_inventory.HasFreeCarry(uid))
             return;
@@ -227,7 +170,7 @@ public sealed partial class StationVisitorPersonalitySystem : EntitySystem
         var bestScore = 0.2f;
         foreach (var item in _lookup.GetEntitiesInRange(xform.Coordinates, 4f, LookupFlags.Uncontained))
         {
-            if (!HasComp<Content.Shared.Item.ItemComponent>(item) || item == uid)
+            if (!HasComp<Content.Shared.Item.ItemComponent>(item) || item == uid || _needs.IsFailed(uid, item))
                 continue;
 
             var score = Interest(item, social);
@@ -242,10 +185,9 @@ public sealed partial class StationVisitorPersonalitySystem : EntitySystem
             return;
 
         social.PersonalityTarget = best;
-        visitor.TravelTarget = Transform(best.Value).Coordinates;
     }
 
-    private bool TryAlcohol(EntityUid uid, StationVisitorComponent visitor, StationVisitorSocialComponent social, TransformComponent xform)
+    private bool TryAlcohol(EntityUid uid, StationVisitorSocialComponent social, TransformComponent xform)
     {
         TryComp<StationVisitorNeedsComponent>(uid, out var needs);
         if (_inventory.TryFind(uid, item => IsAlcohol(item) && (needs == null || !needs.RefusedItems.Contains(item)), out var held))
@@ -261,11 +203,10 @@ public sealed partial class StationVisitorPersonalitySystem : EntitySystem
 
         foreach (var item in _lookup.GetEntitiesInRange(xform.Coordinates, 8f, LookupFlags.Uncontained))
         {
-            if (!IsAlcohol(item))
+            if (!IsAlcohol(item) || _needs.IsFailed(uid, item))
                 continue;
 
             social.PersonalityTarget = item;
-            visitor.TravelTarget = Transform(item).Coordinates;
             return true;
         }
 
@@ -275,9 +216,9 @@ public sealed partial class StationVisitorPersonalitySystem : EntitySystem
     /// <summary>
     /// Deliberate reaction of a horny witness to an intimate act nearby, so this skips the privacy check.
     /// </summary>
-    public bool TryWatchMasturbate(EntityUid uid, StationVisitorComponent visitor)
+    public bool TryWatchMasturbate(EntityUid uid)
     {
-        return TryMasturbate(uid, visitor);
+        return TryMasturbate(uid);
     }
 
     /// <summary>
@@ -335,7 +276,7 @@ public sealed partial class StationVisitorPersonalitySystem : EntitySystem
         return _examine.InRangeUnOccluded(there, here, PrivacyRange, null);
     }
 
-    private bool TryMasturbate(EntityUid uid, StationVisitorComponent visitor)
+    private bool TryMasturbate(EntityUid uid)
     {
         if (!TryComp<HumanoidAppearanceComponent>(uid, out var humanoid) || humanoid.Age < 21)
             return false;
@@ -356,11 +297,7 @@ public sealed partial class StationVisitorPersonalitySystem : EntitySystem
         if (TryComp<ErpOrganVisualsComponent>(uid, out var organs) && organs.Organs.ContainsKey(ErpOrganSlots.Vagina) && !organs.Organs.ContainsKey(ErpOrganSlots.Penis))
             action = "PussyFingering";
 
-        if (!_erp.TryProccessForcedInteraction(uid, uid, action))
-            return false;
-
-        visitor.TravelTarget = null;
-        return true;
+        return _erp.TryProccessForcedInteraction(uid, uid, action);
     }
 
     private bool TryDrink(EntityUid uid, EntityUid drink)

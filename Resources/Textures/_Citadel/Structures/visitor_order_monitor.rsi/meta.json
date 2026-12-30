@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "license": "CC0-1.0",
+  "copyright": "Station map wall sprite made by brainfood1183 (github) for ss14, screen redrawn as an order list for the Citadel visitors.",
+  "size": {
+    "x": 32,
+    "y": 32
+  },
+  "states": [
+    {
+      "name": "base"
+    },
+    {
+      "name": "screen",
+      "delays": [
+        [
+          2.0,
+          2.0
+        ]
+      ]
+    }
+  ]
+}

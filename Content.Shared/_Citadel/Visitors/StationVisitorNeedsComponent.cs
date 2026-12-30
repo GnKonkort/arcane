@@ -1,16 +1,4 @@
-using Robust.Shared.Map;
-
 namespace Content.Shared._Citadel.Visitors;
-
-public enum StationVisitorChoice : byte
-{
-    None,
-    Food,
-    Drink,
-    Rest,
-    Social,
-    Clothes,
-}
 
 /// <summary>
 /// Hunger, thirst, rest, company, and the short trip a visitor is on.
@@ -22,16 +10,10 @@ public sealed partial class StationVisitorNeedsComponent : Component
     public int Credits;
 
     [DataField]
-    public bool Seeking;
-
-    [DataField]
     public bool WantDrink;
 
     [DataField]
     public bool Vended;
-
-    [DataField]
-    public StationVisitorChoice Choice;
 
     [DataField]
     public EntityUid? Machine;
@@ -52,12 +34,6 @@ public sealed partial class StationVisitorNeedsComponent : Component
     public string? WantedItem;
 
     [DataField]
-    public TimeSpan NextSearch;
-
-    [DataField]
-    public TimeSpan NextChoice;
-
-    [DataField]
     public TimeSpan WaitUntil;
 
     [DataField]
@@ -70,10 +46,7 @@ public sealed partial class StationVisitorNeedsComponent : Component
     public TimeSpan RestUntil;
 
     [DataField]
-    public TimeSpan TalkUntil;
-
-    [DataField]
-    public TimeSpan NextRestTry;
+    public bool Talked;
 
     [DataField]
     public TimeSpan AlertUntil;
@@ -83,9 +56,6 @@ public sealed partial class StationVisitorNeedsComponent : Component
 
     [DataField]
     public TimeSpan NextArousalCheck;
-
-    [DataField]
-    public bool SpokeNoSeat;
 
     public Dictionary<EntityUid, TimeSpan> FailedMachines = new();
 
@@ -98,15 +68,19 @@ public sealed partial class StationVisitorNeedsComponent : Component
 
     public TimeSpan NextMeal;
 
-    public EntityCoordinates? ThreatPlace;
-
     public TimeSpan UndressedSince;
-
-    public TimeSpan NextClothesSearch;
 
     public bool ClothesPassive;
 
     public EntityUid? ClothesItem;
 
-    public TimeSpan ClothesTripUntil;
+    /// <summary>
+    /// The order monitor the visitor walks to.
+    /// </summary>
+    public EntityUid? OrderMonitor;
+
+    /// <summary>
+    /// Food in sight the visitor walks to.
+    /// </summary>
+    public EntityUid? MealItem;
 }

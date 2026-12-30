@@ -50,6 +50,14 @@ public sealed class NpcInventorySystem : EntitySystem
         return TryHold(npc, item) || TryStow(npc, item);
     }
 
+    /// <summary>
+    /// Leaves an item from the hands on the floor beside the NPC.
+    /// </summary>
+    public bool TryPutDown(EntityUid npc, EntityUid item)
+    {
+        return _hands.IsHolding(npc, item) && _hands.TryDrop(npc, item, Transform(npc).Coordinates, checkActionBlocker: false);
+    }
+
     public bool IsHolding(EntityUid npc, EntityUid item)
     {
         return _hands.IsHolding(npc, item);

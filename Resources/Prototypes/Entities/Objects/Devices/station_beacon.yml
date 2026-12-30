@@ -692,6 +692,8 @@
   id: DefaultStationBeaconService
   suffix: Service
   components:
+  - type: StationVisitorBeacon
+    purpose: Service
   - type: NavMapBeacon
     defaultText: station-beacon-service
     color: "#9FED58"
@@ -809,6 +811,8 @@
   id: DefaultStationBeaconChapel
   suffix: Chapel
   components:
+  - type: StationVisitorBeacon
+    purpose: Service
   - type: NavMapBeacon
     defaultText: station-beacon-chapel
 
@@ -817,6 +821,8 @@
   id: DefaultStationBeaconLibrary
   suffix: Library
   components:
+  - type: StationVisitorBeacon
+    purpose: Service
   - type: NavMapBeacon
     defaultText: station-beacon-library
 
@@ -833,6 +839,8 @@
   id: DefaultStationBeaconTheater
   suffix: Theater
   components:
+  - type: StationVisitorBeacon
+    purpose: Service
   - type: NavMapBeacon
     defaultText: station-beacon-theater
 
@@ -841,6 +849,8 @@
   id: DefaultStationBeaconDorms
   suffix: Dorms
   components:
+  - type: StationVisitorBeacon
+    purpose: Service
   - type: NavMapBeacon
     defaultText: station-beacon-dorms
 

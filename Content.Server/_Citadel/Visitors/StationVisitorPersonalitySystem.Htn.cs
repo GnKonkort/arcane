@@ -1,25 +1,15 @@
 using Content.Shared._Citadel.Visitors;
-using Robust.Shared.Map;
 using Robust.Shared.Random;
 
 namespace Content.Server._Citadel.Visitors;
 
 public sealed partial class StationVisitorPersonalitySystem
 {
-    public bool CanAct(EntityUid uid)
-    {
-        return TryComp<StationVisitorComponent>(uid, out var visitor)
-            && !visitor.Leaving
-            && visitor.FollowTarget == null
-            && TryComp<StationVisitorSocialComponent>(uid, out var social)
-            && !social.Busy
-            && !social.Hostile
-            && _mobState.IsAlive(uid);
-    }
+    [Dependency] private readonly StationVisitorNeedsSystem _needs = default!;
 
     public bool WantsFlee(EntityUid uid)
     {
-        if (!CanAct(uid) || !TryComp<StationVisitorSocialComponent>(uid, out var social))
+        if (!TryComp<StationVisitorSocialComponent>(uid, out var social))
             return false;
 
         if (social.FleeUntil > _timing.CurTime)
@@ -30,132 +20,151 @@ public sealed partial class StationVisitorPersonalitySystem
 
     public bool FindFleeMove(EntityUid uid)
     {
-        if (!TryComp<StationVisitorComponent>(uid, out var visitor)
-            || !TryComp<StationVisitorSocialComponent>(uid, out var social)
-            || !TryComp<TransformComponent>(uid, out var xform))
+        if (!TryComp<StationVisitorSocialComponent>(uid, out var social))
             return false;
 
-        if (!TryFleeExposure(uid, visitor, social, xform) || visitor.TravelTarget is not { } target)
-            return false;
+        if (social.FleeUntil <= _timing.CurTime)
+        {
+            social.FleeUntil = _timing.CurTime + TimeSpan.FromSeconds(16);
+            _speech.React(uid, "flee");
+        }
 
-        WriteMove(uid, target);
+        _visitors.SetMoveTarget(uid, Transform(uid).Coordinates.Offset(_random.NextVector2(4f, 7f)));
         return true;
     }
 
-    public bool FleeDone(EntityUid uid)
+    public VisitorStep FleeStep(EntityUid uid)
     {
-        return !TryComp<StationVisitorSocialComponent>(uid, out var social) || social.FleeUntil <= _timing.CurTime;
+        return TryComp<StationVisitorSocialComponent>(uid, out var social) && social.FleeUntil > _timing.CurTime
+            ? VisitorStep.Running
+            : VisitorStep.Done;
     }
 
     public bool WantsAlcohol(EntityUid uid)
     {
-        return CanAct(uid)
-            && TryComp<StationVisitorSocialComponent>(uid, out var social)
-            && StationVisitorPersonality.Has(social.Traits, StationVisitorTrait.Alcoholic)
-            && _timing.CurTime >= social.NextPersonality;
+        if (!TryComp<StationVisitorSocialComponent>(uid, out var social) || !StationVisitorPersonality.Has(social.Traits, StationVisitorTrait.Alcoholic))
+            return false;
+
+        return social.PersonalityTarget is { } target
+            ? Exists(target) && IsAlcohol(target)
+            : _timing.CurTime >= social.NextPersonality;
     }
 
     public bool FindAlcoholMove(EntityUid uid)
     {
-        if (!TryComp<StationVisitorComponent>(uid, out var visitor)
-            || !TryComp<StationVisitorSocialComponent>(uid, out var social)
-            || !TryComp<TransformComponent>(uid, out var xform))
+        if (!TryComp<StationVisitorSocialComponent>(uid, out var social))
             return false;
 
-        social.NextPersonality = _timing.CurTime + TimeSpan.FromSeconds(_random.NextFloat(10f, 18f));
-        if (!TryAlcohol(uid, visitor, social, xform))
+        if (social.PersonalityTarget == null && !TryAlcohol(uid, social, Transform(uid)))
             return false;
 
-        if (visitor.TravelTarget == null)
-            visitor.TravelTarget = xform.Coordinates;
-
-        WriteMove(uid, visitor.TravelTarget.Value);
-        return true;
-    }
-
-    public bool AlcoholAct(EntityUid uid)
-    {
-        if (!TryComp<StationVisitorComponent>(uid, out var visitor)
-            || !TryComp<StationVisitorSocialComponent>(uid, out var social))
-            return false;
-
-        if (social.PersonalityTarget is { } pending && Exists(pending))
-            return ContinuePending(uid, visitor, social, pending);
-
-        return true;
+        return WalkToPending(uid, social);
     }
 
     public bool WantsCollect(EntityUid uid)
     {
-        return CanAct(uid)
-            && TryComp<StationVisitorSocialComponent>(uid, out var social)
+        return TryComp<StationVisitorSocialComponent>(uid, out var social)
             && (social.PersonalityTarget != null || _timing.CurTime >= social.NextPersonality);
     }
 
     public bool FindCollectMove(EntityUid uid)
     {
-        if (!TryComp<StationVisitorComponent>(uid, out var visitor)
-            || !TryComp<StationVisitorSocialComponent>(uid, out var social)
-            || !TryComp<TransformComponent>(uid, out var xform))
+        if (!TryComp<StationVisitorSocialComponent>(uid, out var social))
             return false;
 
-        if (social.PersonalityTarget is { } pending && Exists(pending))
-        {
-            visitor.TravelTarget = Transform(pending).Coordinates;
-            WriteMove(uid, visitor.TravelTarget.Value);
+        _inventory.StowHeldItems(uid);
+        if (social.PersonalityTarget == null)
+            TryCollectItems(uid, social, Transform(uid));
+
+        return social.PersonalityTarget != null && WalkToPending(uid, social);
+    }
+
+    private bool WalkToPending(EntityUid uid, StationVisitorSocialComponent social)
+    {
+        DelayPersonality(social);
+        if (social.PersonalityTarget is not { } target)
             return true;
+
+        if (!_needs.IsLoose(target))
+        {
+            social.PersonalityTarget = null;
+            return false;
         }
 
-        TryCollectItems(uid, visitor, social, xform);
-        _inventory.StowHeldItems(uid);
-        if (social.PersonalityTarget == null || visitor.TravelTarget is not { } target)
-            return false;
-
-        WriteMove(uid, target);
+        _visitors.SetMoveTarget(uid, target);
         return true;
     }
 
-    public bool CollectAct(EntityUid uid)
+    public VisitorStep PendingStep(EntityUid uid)
     {
-        return AlcoholAct(uid);
+        if (!TryComp<StationVisitorSocialComponent>(uid, out var social) || social.PersonalityTarget is not { } target)
+            return VisitorStep.Done;
+
+        if (!Exists(target) || !_transform.InRange(uid, target, 1.6f))
+            return VisitorStep.Failed;
+
+        social.PersonalityTarget = null;
+        if (!_inventory.TryPickupLoose(uid, target))
+        {
+            _needs.NoteFailed(uid, target);
+            return VisitorStep.Failed;
+        }
+
+        if (!IsAlcohol(target) || !StationVisitorPersonality.Has(social.Traits, StationVisitorTrait.Alcoholic) || !TryDrink(uid, target))
+            _inventory.TryStow(uid, target);
+
+        return VisitorStep.Done;
+    }
+
+    /// <summary>
+    /// Forgets an item the visitor did not get to, so it does not walk to the same one again right away.
+    /// </summary>
+    public void DropPending(EntityUid uid, bool failed)
+    {
+        if (!TryComp<StationVisitorSocialComponent>(uid, out var social) || social.PersonalityTarget is not { } target)
+            return;
+
+        if (failed)
+            _needs.NoteFailed(uid, target);
+        social.PersonalityTarget = null;
     }
 
     public bool WantsMasturbate(EntityUid uid)
     {
-        return CanAct(uid)
-            && TryComp<StationVisitorSocialComponent>(uid, out var social)
+        return TryComp<StationVisitorSocialComponent>(uid, out var social)
             && social.Horny
             && _timing.CurTime >= social.NextPersonality
-            && TryComp<TransformComponent>(uid, out var xform)
-            && IsAlone(uid, xform);
+            && IsAlone(uid, Transform(uid));
     }
 
-    public bool DoMasturbate(EntityUid uid)
+    public VisitorStep MasturbateStep(EntityUid uid)
     {
-        if (!TryComp<StationVisitorComponent>(uid, out var visitor) || !TryComp<StationVisitorSocialComponent>(uid, out var social))
-            return false;
+        if (!TryComp<StationVisitorSocialComponent>(uid, out var social) || !_random.Prob(0.18f) || !TryMasturbate(uid))
+            return VisitorStep.Failed;
 
-        social.NextPersonality = _timing.CurTime + TimeSpan.FromSeconds(_random.NextFloat(10f, 18f));
-        return _random.Prob(0.18f) && TryMasturbate(uid, visitor);
+        DelayPersonality(social);
+        return VisitorStep.Done;
     }
 
     public bool WantsGraffiti(EntityUid uid)
     {
-        return CanAct(uid)
-            && TryComp<StationVisitorSocialComponent>(uid, out var social)
+        return TryComp<StationVisitorSocialComponent>(uid, out var social)
             && social.Character == StationVisitorCharacter.Aggressive
             && _timing.CurTime >= social.NextPersonality;
     }
 
-    public bool DoGraffiti(EntityUid uid)
+    public VisitorStep GraffitiStep(EntityUid uid)
     {
-        if (!TryComp<StationVisitorComponent>(uid, out var visitor)
-            || !TryComp<StationVisitorSocialComponent>(uid, out var social)
-            || !TryComp<TransformComponent>(uid, out var xform))
-            return false;
+        if (!TryComp<StationVisitorSocialComponent>(uid, out var social) || !_random.Prob(0.22f) || !TryGraffiti(Transform(uid)))
+            return VisitorStep.Failed;
 
+        DelayPersonality(social);
+        return VisitorStep.Done;
+    }
+
+    private void DelayPersonality(StationVisitorSocialComponent social)
+    {
         social.NextPersonality = _timing.CurTime + TimeSpan.FromSeconds(_random.NextFloat(10f, 18f));
-        return _random.Prob(0.22f) && TryGraffiti(uid, visitor, xform);
     }
 
     private bool SeesExposure(EntityUid uid)
@@ -173,11 +182,5 @@ public sealed partial class StationVisitorPersonalitySystem
         }
 
         return false;
-    }
-
-    private void WriteMove(EntityUid uid, EntityCoordinates target)
-    {
-        if (TryComp<Content.Server.NPC.HTN.HTNComponent>(uid, out var htn))
-            htn.Blackboard.SetValue("VisitorMoveTarget", target);
     }
 }

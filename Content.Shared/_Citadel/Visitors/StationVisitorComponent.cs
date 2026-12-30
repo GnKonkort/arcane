@@ -91,8 +91,23 @@ public sealed partial class StationVisitorComponent : Component
     [DataField]
     public bool NeedsWheelchair;
 
+    /// <summary>
+    /// The point the visitor walks to right now. On a far trip this is the next corridor beacon and not the end of the trip.
+    /// </summary>
     [DataField]
     public EntityCoordinates? TravelTarget;
+
+    /// <summary>
+    /// The thing the whole trip leads to, when it can move or disappear on the way.
+    /// </summary>
+    [DataField]
+    public EntityUid? TravelEntity;
+
+    /// <summary>
+    /// The way out a leaving visitor has chosen.
+    /// </summary>
+    [DataField]
+    public EntityCoordinates? LeaveGoal;
 
     [DataField]
     public TimeSpan NextDestination;
@@ -114,12 +129,6 @@ public sealed partial class StationVisitorComponent : Component
 
     [DataField]
     public EntityUid? SyncedFollow;
-
-    [DataField]
-    public EntityCoordinates? SyncedTravel;
-
-    [DataField]
-    public bool SyncedLeaving;
 
     [DataField]
     public bool BlackboardReady;
@@ -147,4 +156,49 @@ public sealed partial class StationVisitorComponent : Component
 
     [DataField]
     public EntityCoordinates? RouteChecked;
+
+    /// <summary>
+    /// The place could not be reached. The current drive reads this and gives up on it.
+    /// </summary>
+    [DataField]
+    public bool RouteFailed;
+
+    /// <summary>
+    /// No path across grids was found, so the visitor walks straight.
+    /// </summary>
+    [DataField]
+    public bool RouteDirect;
+
+    /// <summary>
+    /// The current target is only a point on the way, so passing near it is enough.
+    /// </summary>
+    [DataField]
+    public bool RouteTransit;
+
+    [DataField]
+    public EntityUid? WanderGoal;
+
+    /// <summary>
+    /// The idle visitor decided to leave, but has not chosen a place yet.
+    /// </summary>
+    [DataField]
+    public bool WanderReady;
+
+    [DataField]
+    public EntityUid? CurrentPlace;
+
+    [DataField]
+    public EntityUid? PreviousPlace;
+
+    [DataField]
+    public bool GlobalWander;
+
+    [DataField]
+    public TimeSpan NextGlobalWander;
+
+    /// <summary>
+    /// When the visitor may drop by a lodger again.
+    /// </summary>
+    [DataField]
+    public TimeSpan NextVisit;
 }

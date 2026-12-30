@@ -13,13 +13,17 @@ namespace Content.Server._Citadel.Visitors;
 /// </summary>
 public sealed class StationVisitorRouteSystem : EntitySystem
 {
-    private const int SampleLimit = 16;
+    private const int SampleLimit = 24;
+    private const int SampleRadius = 5;
+
+    // A point on the way only has to be passed, so it is not worth a long search.
+    private const int TransitSampleLimit = 8;
+    private const int TransitSampleRadius = 2;
 
     [Dependency] private readonly PathfindingSystem _pathfinding = default!;
     [Dependency] private readonly SharedMapSystem _maps = default!;
     [Dependency] private readonly SharedTransformSystem _transform = default!;
     [Dependency] private readonly IRobustRandom _random = default!;
-    [Dependency] private readonly StationVisitorSystem _visitors = default!;
 
     private readonly Dictionary<EntityUid, RouteJob> _jobs = new();
 
@@ -49,15 +53,23 @@ public sealed class StationVisitorRouteSystem : EntitySystem
 #pragma warning restore RA0004
             if (path == null || path.Result != PathResult.Path)
             {
+                if (job.Direct)
+                {
+                    visitor.RouteDirect = true;
+                    Accept(visitor, job.Target);
+                    finished.Add(uid);
+                    continue;
+                }
+
                 if (TryStartSample(uid, visitor, job))
                     continue;
 
-                FailRoute(uid, visitor);
+                FailRoute(visitor);
                 finished.Add(uid);
                 continue;
             }
 
-            Accept(uid, visitor, job.Current);
+            Accept(visitor, job.Current);
             finished.Add(uid);
         }
 
@@ -77,7 +89,7 @@ public sealed class StationVisitorRouteSystem : EntitySystem
             if (visitor.RouteReady && Nullable.Equals(visitor.RouteChecked, target))
                 continue;
 
-            if (_jobs.ContainsKey(uid))
+            if (visitor.RouteFailed || _jobs.ContainsKey(uid))
                 continue;
 
             StartRoute(uid, visitor, xform, target);
@@ -91,14 +103,7 @@ public sealed class StationVisitorRouteSystem : EntitySystem
             && social.SexPhase == StationVisitorSexPhase.Walking
             && Nullable.Equals(social.SexSpot, target))
         {
-            Accept(uid, visitor, target);
-            return;
-        }
-
-        var targetGrid = _transform.GetGrid(target);
-        if (xform.GridUid != targetGrid)
-        {
-            Accept(uid, visitor, target);
+            Accept(visitor, target);
             return;
         }
 
@@ -106,14 +111,17 @@ public sealed class StationVisitorRouteSystem : EntitySystem
         {
             Target = target,
             Current = target,
-            Task = RequestPath(uid, xform.Coordinates, target),
+            // Docked grids share paths. Without one the visitor still tries to walk straight across.
+            Direct = xform.GridUid != _transform.GetGrid(target),
+            Transit = visitor.RouteTransit,
+            Task = RequestPath(uid, xform.Coordinates, target, visitor.RouteTransit),
         };
     }
 
     private bool TryStartSample(EntityUid uid, StationVisitorComponent visitor, RouteJob job)
     {
         if (job.Samples == null)
-            job.Samples = CollectSamples(job.Target);
+            job.Samples = CollectSamples(job.Target, job.Transit);
 
         while (job.SampleIndex < job.Samples.Count)
         {
@@ -122,14 +130,14 @@ public sealed class StationVisitorRouteSystem : EntitySystem
                 return false;
 
             job.Current = sample;
-            job.Task = RequestPath(uid, xform.Coordinates, sample);
+            job.Task = RequestPath(uid, xform.Coordinates, sample, job.Transit);
             return true;
         }
 
         return false;
     }
 
-    private List<EntityCoordinates> CollectSamples(EntityCoordinates target)
+    private List<EntityCoordinates> CollectSamples(EntityCoordinates target, bool transit)
     {
         var samples = new List<EntityCoordinates>();
         var gridUid = _transform.GetGrid(target);
@@ -138,23 +146,28 @@ public sealed class StationVisitorRouteSystem : EntitySystem
 
         var origin = _maps.LocalToTile(gridUid.Value, grid, target);
         var offsets = new List<Vector2i>();
-        for (var radius = 1; radius <= 5; radius++)
+
+        // Nearest rings first, so the visitor ends up beside the place whenever it can.
+        for (var radius = 1; radius <= (transit ? TransitSampleRadius : SampleRadius); radius++)
         {
+            var ring = new List<Vector2i>();
             for (var x = -radius; x <= radius; x++)
             {
                 for (var y = -radius; y <= radius; y++)
                 {
                     if (Math.Max(Math.Abs(x), Math.Abs(y)) != radius)
                         continue;
-                    offsets.Add(new Vector2i(x, y));
+                    ring.Add(new Vector2i(x, y));
                 }
             }
+
+            _random.Shuffle(ring);
+            offsets.AddRange(ring);
         }
 
-        _random.Shuffle(offsets);
         foreach (var offset in offsets)
         {
-            if (samples.Count >= SampleLimit)
+            if (samples.Count >= (transit ? TransitSampleLimit : SampleLimit))
                 break;
 
             var tile = origin + offset;
@@ -167,31 +180,28 @@ public sealed class StationVisitorRouteSystem : EntitySystem
         return samples;
     }
 
-    private Task<PathResultEvent> RequestPath(EntityUid uid, EntityCoordinates start, EntityCoordinates end)
+    private Task<PathResultEvent> RequestPath(EntityUid uid, EntityCoordinates start, EntityCoordinates end, bool transit)
     {
         var flags = _pathfinding.GetFlags(uid);
         if (flags == PathFlags.None)
             flags = PathFlags.Interact | PathFlags.PreferPublic;
 
-        return _pathfinding.GetPath(uid, start, end, 1.2f, CancellationToken.None, flags);
+        return _pathfinding.GetPath(uid, start, end, transit ? StationVisitorDriveSystem.TransitRange : StationVisitorDriveSystem.ArriveRange, CancellationToken.None, flags);
     }
 
-    private void Accept(EntityUid uid, StationVisitorComponent visitor, EntityCoordinates coords)
+    private static void Accept(StationVisitorComponent visitor, EntityCoordinates coords)
     {
         visitor.TravelTarget = coords;
         visitor.RouteChecked = coords;
         visitor.RouteReady = true;
-        _visitors.SetMoveTarget(uid, coords);
     }
 
-    private void FailRoute(EntityUid uid, StationVisitorComponent visitor)
+    private static void FailRoute(StationVisitorComponent visitor)
     {
+        visitor.RouteFailed = true;
         visitor.TravelTarget = null;
         visitor.RouteChecked = null;
         visitor.RouteReady = true;
-        visitor.NextDestination = TimeSpan.Zero;
-        _visitors.NoteBlockedRoute(uid);
-        _visitors.SyncVisitor(uid);
     }
 
     private sealed class RouteJob
@@ -201,5 +211,7 @@ public sealed class StationVisitorRouteSystem : EntitySystem
         public Task<PathResultEvent> Task = null!;
         public List<EntityCoordinates>? Samples;
         public int SampleIndex;
+        public bool Direct;
+        public bool Transit;
     }
 }

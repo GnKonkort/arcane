@@ -1,11 +1,6 @@
-using Content.Server.NPC.HTN;
 using Content.Shared._Citadel.Visitors;
-using Content.Shared.Buckle.Components;
-using Content.Shared.Damage.Components;
 using Content.Shared.Humanoid;
 using Content.Shared.Mobs.Components;
-using Content.Shared.Paper;
-using Robust.Shared.Map;
 using Robust.Shared.Player;
 
 namespace Content.Server._Citadel.Visitors;
@@ -18,115 +13,68 @@ public sealed partial class StationVisitorMindSystem
             return;
 
         UpdateLook(uid, mind, xform);
-        FinishArrival(uid, mind);
+        FinishArrival(mind);
         if (TryComp<StationVisitorComponent>(uid, out var visitor)
             && TryComp<StationVisitorSocialComponent>(uid, out var social)
             && !visitor.Leaving
             && _timing.CurTime >= mind.NextReact)
         {
             mind.NextReact = _timing.CurTime + TimeSpan.FromSeconds(_random.NextFloat(3f, 6f));
-            if (!TryPeople(uid, visitor, mind, social, xform))
+            if (_speech.CanSmallTalk(uid))
                 TryIdleGesture(uid, mind, social);
         }
     }
 
     public bool WantsSecurityStep(EntityUid uid)
     {
-        if (!TryComp<StationVisitorComponent>(uid, out var visitor) || visitor.Leaving || visitor.FollowTarget != null)
-            return false;
-
-        if (!TryComp<StationVisitorSocialComponent>(uid, out var social) || social.Character != StationVisitorCharacter.Shy || social.Busy || social.Hostile)
-            return false;
-
-        if (!TryComp<StationVisitorMindComponent>(uid, out var mind) || _timing.CurTime < mind.NextCrowd)
-            return false;
-
-        return TryComp<TransformComponent>(uid, out var xform) && SeesSecurity(uid, xform);
+        return TryComp<StationVisitorSocialComponent>(uid, out var social)
+            && social.Character == StationVisitorCharacter.Shy
+            && TryComp<StationVisitorMindComponent>(uid, out var mind)
+            && _timing.CurTime >= mind.NextCrowd
+            && SeesSecurity(Transform(uid));
     }
 
     public bool FindSecurityStep(EntityUid uid)
     {
-        if (!TryComp<StationVisitorComponent>(uid, out var visitor)
-            || !TryComp<StationVisitorMindComponent>(uid, out var mind)
-            || !TryComp<TransformComponent>(uid, out var xform))
+        if (!TryComp<StationVisitorComponent>(uid, out var visitor) || !TryComp<StationVisitorMindComponent>(uid, out var mind))
             return false;
 
-        mind.NextCrowd = _timing.CurTime + TimeSpan.FromSeconds(4);
-        StepAway(uid, visitor, xform, 3f);
-        return PublishMove(uid, visitor);
+        mind.NextCrowd = _timing.CurTime + TimeSpan.FromSeconds(15);
+        StepAway(uid, visitor, Transform(uid), 3f);
+        return true;
     }
 
     public bool WantsThreat(EntityUid uid)
     {
-        if (!TryComp<StationVisitorComponent>(uid, out var visitor) || visitor.Leaving)
+        if (!TryComp<StationVisitorSocialComponent>(uid, out var social) || IsWithSomeone(social))
             return false;
 
-        if (TryComp<StationVisitorSocialComponent>(uid, out var held)
-            && (held.TalkUser != null || held.ErpPartner != null || held.Topic == "Sex" || held.WatchTarget != null))
-            return false;
-
-        if (!TryComp<StationVisitorSocialComponent>(uid, out var social) || !TryComp<TransformComponent>(uid, out var xform))
-            return false;
-
-        var mind = EnsureComp<StationVisitorMindComponent>(uid);
-        if (mind.AvoidUntil > _timing.CurTime)
-            return true;
-
-        return TryFindThreat(uid, social, xform, out _, out _);
+        return IsAvoidingThreat(uid) || TryFindThreat(uid, social, Transform(uid), out _, out _);
     }
 
     public bool FindThreatMove(EntityUid uid)
     {
-        if (!TryComp<StationVisitorComponent>(uid, out var visitor) || !TryComp<TransformComponent>(uid, out var xform))
+        if (!TryComp<StationVisitorComponent>(uid, out var visitor))
             return false;
 
-        if (!TryAvoidThreat(uid, visitor, xform))
-            return false;
-
-        return PublishMove(uid, visitor);
-    }
-
-    public bool ThreatDone(EntityUid uid)
-    {
-        return !IsAvoidingThreat(uid);
+        EnsureComp<StationVisitorMindComponent>(uid).NextDangerMove = TimeSpan.Zero;
+        return TryAvoidThreat(uid, visitor, Transform(uid)) && visitor.TravelTarget != null;
     }
 
     public bool WantsDanger(EntityUid uid)
     {
-        if (!TryComp<StationVisitorComponent>(uid, out var visitor) || visitor.Leaving)
-            return false;
-
-        if (!TryComp<StationVisitorMindComponent>(uid, out var mind) || !TryComp<StationVisitorSocialComponent>(uid, out var social))
-            return false;
-
-        if (mind.Activity == StationVisitorActivity.SeekingHelp && mind.ActivityUntil > _timing.CurTime && visitor.TravelTarget != null && !IsAvoidingThreat(uid))
-            return true;
-
-        return TryComp<TransformComponent>(uid, out var xform) && SeesDanger(uid, visitor, mind, social, xform);
+        return TryComp<StationVisitorSocialComponent>(uid, out var social) && SeesDanger(uid, social, Transform(uid));
     }
 
     public bool FindDangerMove(EntityUid uid)
     {
         if (!TryComp<StationVisitorComponent>(uid, out var visitor)
             || !TryComp<StationVisitorMindComponent>(uid, out var mind)
-            || !TryComp<StationVisitorSocialComponent>(uid, out var social)
-            || !TryComp<TransformComponent>(uid, out var xform))
+            || !TryComp<StationVisitorSocialComponent>(uid, out var social))
             return false;
 
-        if (!TryLocalDanger(uid, visitor, mind, social, xform))
-            return false;
-
-        if (_needs.IsResting(uid))
-            LeaveSeat(uid, visitor);
-
-        return PublishMove(uid, visitor) || mind.Activity == StationVisitorActivity.SeekingHelp;
-    }
-
-    public bool DangerDone(EntityUid uid)
-    {
-        return !TryComp<StationVisitorMindComponent>(uid, out var mind)
-            || mind.Activity != StationVisitorActivity.SeekingHelp
-            || _timing.CurTime >= mind.ActivityUntil;
+        mind.NextDangerMove = TimeSpan.Zero;
+        return TryLocalDanger(uid, visitor, mind, social, Transform(uid)) && visitor.TravelTarget != null;
     }
 
     public bool WantsArrival(EntityUid uid)
@@ -136,63 +84,31 @@ public sealed partial class StationVisitorMindSystem
             && _timing.CurTime < mind.ActivityUntil;
     }
 
-    public bool ArrivalDone(EntityUid uid)
+    public VisitorStep ArrivalStep(EntityUid uid)
     {
-        if (!TryComp<StationVisitorMindComponent>(uid, out var mind))
-            return true;
-
-        FinishArrival(uid, mind);
-        return mind.Activity != StationVisitorActivity.Arriving;
+        return WantsArrival(uid) ? VisitorStep.Running : VisitorStep.Done;
     }
 
     public bool WantsDress(EntityUid uid)
     {
-        return TryComp<StationVisitorSocialComponent>(uid, out var social)
-            && social.StoredClothes.Count > 0
-            && TryComp<StationVisitorComponent>(uid, out var visitor)
-            && !visitor.Leaving
-            && visitor.FollowTarget == null;
+        return TryComp<StationVisitorSocialComponent>(uid, out var social) && social.StoredClothes.Count > 0;
     }
 
     public bool FindDressMove(EntityUid uid)
     {
-        if (!TryComp<StationVisitorComponent>(uid, out var visitor)
-            || !TryComp<StationVisitorMindComponent>(uid, out var mind)
-            || !TryComp<StationVisitorSocialComponent>(uid, out var social))
+        if (!TryComp<StationVisitorSocialComponent>(uid, out var social))
             return false;
 
-        if (!TryDress(uid, visitor, mind, social))
-            return social.StoredClothes.Count == 0;
-
-        if (IsSeated(uid) || _needs.IsResting(uid))
-            LeaveSeat(uid, visitor);
-
-        return PublishMove(uid, visitor) || social.StoredClothes.Count == 0;
+        TryDress(uid, social);
+        return true;
     }
 
-    public bool DressDone(EntityUid uid)
+    /// <summary>
+    /// Puts on what lies within reach. A piece farther away becomes the next walk, so the drive plans again.
+    /// </summary>
+    public VisitorStep DressStep(EntityUid uid)
     {
-        if (!TryComp<StationVisitorComponent>(uid, out var visitor)
-            || !TryComp<StationVisitorMindComponent>(uid, out var mind)
-            || !TryComp<StationVisitorSocialComponent>(uid, out var social))
-            return true;
-
-        if (social.StoredClothes.Count == 0)
-            return true;
-
-        TryDress(uid, visitor, mind, social);
-        if (visitor.TravelTarget is { } target)
-            _visitors.SetMoveTarget(uid, target);
-        return social.StoredClothes.Count == 0;
-    }
-
-    public bool DressNeedWalk(EntityUid uid)
-    {
-        return TryComp<StationVisitorComponent>(uid, out var visitor)
-            && visitor.TravelTarget is { } target
-            && !_transform.InRange(Transform(uid).Coordinates, target, 1.6f)
-            && TryComp<StationVisitorSocialComponent>(uid, out var social)
-            && social.StoredClothes.Count > 0;
+        return FindDressMove(uid) ? VisitorStep.Done : VisitorStep.Failed;
     }
 
     public bool WantsPlasma(EntityUid uid)
@@ -205,195 +121,65 @@ public sealed partial class StationVisitorMindSystem
 
     public bool FindPlasmaMove(EntityUid uid)
     {
-        if (!TryComp<StationVisitorComponent>(uid, out var visitor)
-            || !TryComp<StationVisitorMindComponent>(uid, out var mind)
-            || !TryComp<StationVisitorSocialComponent>(uid, out var social)
-            || !TryComp<TransformComponent>(uid, out var xform))
+        if (!TryComp<StationVisitorMindComponent>(uid, out var mind))
             return false;
 
-        return TrySpeciesCare(uid, visitor, mind, social, xform) && PublishMove(uid, visitor);
-    }
+        if (_speech.Urgent(uid, "plasma"))
+            _chat.TryEmoteWithChat(uid, "Scream", ignoreActionBlocker: true);
 
-    public bool PlasmaDone(EntityUid uid)
-    {
-        return !WantsPlasma(uid)
-            || (TryComp<StationVisitorMindComponent>(uid, out var mind) && _timing.CurTime >= mind.ActivityUntil);
-    }
-
-    public bool WantsInjury(EntityUid uid)
-    {
-        return TryComp<DamageableComponent>(uid, out var damage) && damage.TotalDamage >= 35
-            && TryComp<StationVisitorComponent>(uid, out var visitor)
-            && !visitor.Leaving;
-    }
-
-    public bool FindInjuryMove(EntityUid uid)
-    {
-        if (!TryComp<StationVisitorComponent>(uid, out var visitor)
-            || !TryComp<StationVisitorMindComponent>(uid, out var mind)
-            || !TryComp<StationVisitorSocialComponent>(uid, out var social)
-            || !TryComp<TransformComponent>(uid, out var xform))
+        if (!_visitors.TryBeacon(uid, Transform(uid), "station-beacon-service", out var coords))
             return false;
 
-        return TryInjury(uid, visitor, mind, social, xform) && PublishMove(uid, visitor);
+        _visitors.SetMoveTarget(uid, coords);
+        return true;
     }
 
-    public bool InjuryDone(EntityUid uid)
+    public VisitorStep PlasmaStep(EntityUid uid)
     {
-        return !WantsInjury(uid)
-            || (TryComp<StationVisitorMindComponent>(uid, out var mind) && _timing.CurTime >= mind.ActivityUntil);
-    }
-
-    public bool WantsOrder(EntityUid uid)
-    {
-        return TryComp<StationVisitorComponent>(uid, out var visitor)
-            && visitor.NeedKnown
-            && !visitor.Completed
-            && !visitor.Leaving
-            && visitor.Task is StationVisitorTask.Drink or StationVisitorTask.Dish;
-    }
-
-    public bool FindOrderMove(EntityUid uid)
-    {
-        if (!TryComp<StationVisitorComponent>(uid, out var visitor)
-            || !TryComp<StationVisitorMindComponent>(uid, out var mind)
-            || !TryComp<StationVisitorSocialComponent>(uid, out var social)
-            || !TryComp<TransformComponent>(uid, out var xform))
-            return false;
-
-        if (!TryOrderWait(uid, visitor, mind, social, xform))
-            return false;
-
-        if (visitor.TravelTarget == null)
-            visitor.TravelTarget = xform.Coordinates;
-
-        return PublishMove(uid, visitor);
-    }
-
-    public bool OrderAct(EntityUid uid)
-    {
-        if (!TryComp<StationVisitorComponent>(uid, out var visitor)
-            || !TryComp<StationVisitorMindComponent>(uid, out var mind)
-            || !TryComp<StationVisitorSocialComponent>(uid, out var social)
-            || !TryComp<TransformComponent>(uid, out var xform))
-            return false;
-
-        return TryOrderWait(uid, visitor, mind, social, xform);
-    }
-
-    public bool OrderDone(EntityUid uid)
-    {
-        return !WantsOrder(uid)
-            || (TryComp<StationVisitorMindComponent>(uid, out var mind)
-                && mind.Activity == StationVisitorActivity.WaitingOrder
-                && _timing.CurTime >= mind.ActivityUntil);
+        return WantsPlasma(uid) ? VisitorStep.Running : VisitorStep.Done;
     }
 
     public bool WantsEscort(EntityUid uid)
     {
         return TryComp<StationVisitorComponent>(uid, out var visitor)
             && visitor.Task == StationVisitorTask.Escort
-            && !visitor.Completed
-            && !visitor.Leaving;
+            && !visitor.Completed;
     }
 
     public bool FindEscortMove(EntityUid uid)
     {
-        if (!TryComp<StationVisitorComponent>(uid, out var visitor)
-            || !TryComp<StationVisitorMindComponent>(uid, out var mind)
-            || !TryComp<TransformComponent>(uid, out var xform))
+        var xform = Transform(uid);
+        if (!_visitors.TryBeacon(uid, xform, "station-beacon-docking-arm", out var coords)
+            && !_visitors.TryBeacon(uid, xform, "station-beacon-evac", out coords))
             return false;
 
-        return TryEscortWait(uid, visitor, mind, xform) && PublishMove(uid, visitor);
-    }
-
-    public bool EscortDone(EntityUid uid)
-    {
-        return !WantsEscort(uid)
-            || (TryComp<StationVisitorMindComponent>(uid, out var mind) && _timing.CurTime >= mind.ActivityUntil);
-    }
-
-    public bool WantsReading(EntityUid uid)
-    {
-        if (!TryComp<StationVisitorSocialComponent>(uid, out var social) || !TryComp<StationVisitorMindComponent>(uid, out var mind))
-            return false;
-
-        if (mind.Activity == StationVisitorActivity.Reading && _timing.CurTime < mind.ActivityUntil)
-            return true;
-
-        var bookworm = StationVisitorPersonality.Has(social.Traits, StationVisitorTrait.Bookworm) || social.Character == StationVisitorCharacter.Shy;
-        return bookworm && _timing.CurTime >= mind.NextReading
-            && TryComp<TransformComponent>(uid, out var xform)
-            && _visitors.NearBeacon(uid, xform, "station-beacon-library", 6f);
-    }
-
-    public bool FindBookMove(EntityUid uid)
-    {
-        if (!TryComp<StationVisitorComponent>(uid, out var visitor)
-            || !TryComp<StationVisitorMindComponent>(uid, out var mind)
-            || !TryComp<StationVisitorSocialComponent>(uid, out var social)
-            || !TryComp<TransformComponent>(uid, out var xform))
-            return false;
-
-        if (mind.Activity == StationVisitorActivity.Reading && _timing.CurTime < mind.ActivityUntil)
-        {
-            visitor.TravelTarget = xform.Coordinates;
-            return PublishMove(uid, visitor);
-        }
-
-        if (!TryReading(uid, visitor, mind, social, xform))
-            return false;
-
-        if (visitor.TravelTarget == null)
-            visitor.TravelTarget = xform.Coordinates;
-
-        return PublishMove(uid, visitor);
-    }
-
-    public bool ReadAct(EntityUid uid)
-    {
-        if (!TryComp<StationVisitorComponent>(uid, out var visitor)
-            || !TryComp<StationVisitorMindComponent>(uid, out var mind)
-            || !TryComp<StationVisitorSocialComponent>(uid, out var social)
-            || !TryComp<TransformComponent>(uid, out var xform))
-            return false;
-
-        if (mind.Activity == StationVisitorActivity.Reading)
-            return true;
-
-        return TryReading(uid, visitor, mind, social, xform) && mind.Activity == StationVisitorActivity.Reading;
-    }
-
-    public bool ReadDone(EntityUid uid)
-    {
-        if (!TryComp<StationVisitorMindComponent>(uid, out var mind))
-            return true;
-
-        if (mind.Activity != StationVisitorActivity.Reading)
-            return true;
-
-        if (_timing.CurTime < mind.ActivityUntil)
-        {
-            if (!_buckle.IsBuckled(uid) && TryComp<StationVisitorComponent>(uid, out var visitor) && TryComp<TransformComponent>(uid, out var xform))
-                TrySitNearby(uid, visitor, xform);
-            return false;
-        }
-
-        mind.Activity = StationVisitorActivity.None;
+        _visitors.SetMoveTarget(uid, coords);
         return true;
     }
 
-    private void FinishArrival(EntityUid uid, StationVisitorMindComponent mind)
+    public VisitorStep EscortStep(EntityUid uid)
+    {
+        return WantsEscort(uid) ? VisitorStep.Running : VisitorStep.Done;
+    }
+
+    /// <summary>
+    /// A player talks to the visitor, or the visitor is in or near an intimate act, and does not run from danger on its own.
+    /// </summary>
+    private static bool IsWithSomeone(StationVisitorSocialComponent social)
+    {
+        return social.TalkUser != null || social.ErpPartner != null || social.Topic == "Sex" || social.WatchTarget != null;
+    }
+
+    private void FinishArrival(StationVisitorMindComponent mind)
     {
         if (mind.Activity != StationVisitorActivity.Arriving || _timing.CurTime < mind.ActivityUntil)
             return;
 
         mind.Activity = StationVisitorActivity.None;
         mind.ArrivalNoted = true;
-        _ = uid;
     }
 
-    private bool SeesSecurity(EntityUid uid, TransformComponent xform)
+    private bool SeesSecurity(TransformComponent xform)
     {
         foreach (var person in _lookup.GetEntitiesInRange<ActorComponent>(xform.Coordinates, 5f))
         {
@@ -405,11 +191,10 @@ public sealed partial class StationVisitorMindSystem
                 return true;
         }
 
-        _ = uid;
         return false;
     }
 
-    private bool SeesDanger(EntityUid uid, StationVisitorComponent visitor, StationVisitorMindComponent mind, StationVisitorSocialComponent social, TransformComponent xform)
+    private bool SeesDanger(EntityUid uid, StationVisitorSocialComponent social, TransformComponent xform)
     {
         if (TryComp<Content.Shared.Atmos.Components.FlammableComponent>(uid, out var burning) && burning.OnFire)
             return true;
@@ -430,17 +215,6 @@ public sealed partial class StationVisitorMindSystem
                 return true;
         }
 
-        _ = visitor;
-        _ = mind;
         return false;
-    }
-
-    private bool PublishMove(EntityUid uid, StationVisitorComponent visitor)
-    {
-        if (visitor.TravelTarget is not { } target)
-            return false;
-
-        _visitors.SetMoveTarget(uid, target);
-        return true;
     }
 }

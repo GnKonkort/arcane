@@ -1,0 +1,135 @@
+# Station beacons for visitors and lodgers, ready to place. Labels and colors come from the standard beacons.
+- type: entity
+  abstract: true
+  id: BaseVisitorBeacon
+  name: visitor beacons
+  suffix: ""
+  categories: [ Mapping ]
+
+- type: entity
+  parent: [ BaseVisitorBeacon, DefaultStationBeacon ]
+  id: VisitorBeaconCorridor
+  name: "[General] [Corridor] beacon"
+  description: Marks a common passage. Visitors route their long walks across the station through these beacons.
+  components:
+  - type: StationVisitorBeacon
+    purpose: Corridor
+  - type: NavMapBeacon
+    defaultText: station-beacon-corridor
+
+- type: entity
+  parent: [ BaseVisitorBeacon, DefaultStationBeaconService ]
+  id: VisitorBeaconService
+  name: "[Service] [Service] beacon"
+  description: Marks an ordinary place where visitors drop by on a walk.
+  components:
+  - type: StationVisitorBeacon
+    purpose: Service
+
+- type: entity
+  parent: [ BaseVisitorBeacon, DefaultStationBeaconBar ]
+  id: VisitorBeaconBar
+  name: "[Service] [Bar] beacon"
+  description: Visitors wait here for the drinks they ordered.
+  components:
+  - type: StationVisitorBeacon
+    purpose: Bar
+
+- type: entity
+  parent: [ BaseVisitorBeacon, DefaultStationBeaconKitchen ]
+  id: VisitorBeaconCafeteria
+  name: "[Service] [Cafeteria] beacon"
+  description: Visitors wait here for the food they ordered.
+  components:
+  - type: StationVisitorBeacon
+    purpose: Cafeteria
+  - type: NavMapBeacon
+    defaultText: station-beacon-cafeteria
+
+- type: entity
+  parent: [ BaseVisitorBeacon, DefaultStationBeaconLibrary ]
+  id: VisitorBeaconLibrary
+  name: "[Service] [Library] beacon"
+  description: Visitors come here to read.
+  components:
+  - type: StationVisitorBeacon
+    purpose: Library
+
+- type: entity
+  parent: [ BaseVisitorBeacon, DefaultStationBeaconDorms ]
+  id: VisitorBeaconDorm
+  name: "[Service] [Dorm] beacon"
+  description: Marks a living room. A multitool links it to a lodger monitor.
+  components:
+  - type: StationVisitorBeacon
+    purpose: Dorm
+
+- type: entity
+  parent: [ BaseVisitorBeacon, DefaultStationBeaconMedbay ]
+  id: VisitorBeaconMedical
+  name: "[Service] [Medbay] beacon"
+  description: Injured visitors and those who need a doctor come here.
+  components:
+  - type: StationVisitorBeacon
+    purpose: Medical
+
+- type: entity
+  parent: [ BaseVisitorBeacon, DefaultStationBeaconHOPOffice ]
+  id: VisitorBeaconHopDesk
+  name: "[Service] [HoP desk] beacon"
+  description: Visitors who need a document come here.
+  components:
+  - type: StationVisitorBeacon
+    purpose: HopDesk
+  - type: NavMapBeacon
+    defaultText: station-beacon-hop-desk
+
+- type: entity
+  parent: [ BaseVisitorBeacon, DefaultStationBeaconRND ]
+  id: VisitorBeaconRndDesk
+  name: "[Service] [R&D desk] beacon"
+  description: Visitors who need something made come here.
+  components:
+  - type: StationVisitorBeacon
+    purpose: RndDesk
+  - type: NavMapBeacon
+    defaultText: station-beacon-rnd-desk
+
+- type: entity
+  parent: [ BaseVisitorBeacon, DefaultStationBeaconBotany ]
+  id: VisitorBeaconBotany
+  name: "[Service] [Botany] beacon"
+  description: A place for walks. Dionas drop by more often than others.
+  components:
+  - type: StationVisitorBeacon
+    purpose: Service
+
+- type: entity
+  parent: [ BaseVisitorBeacon, DefaultStationBeaconTheater ]
+  id: VisitorBeaconTheater
+  name: "[Service] [Theater] beacon"
+  description: A place for walks. Lively visitors drop by more often than others.
+  components:
+  - type: StationVisitorBeacon
+    purpose: Service
+
+- type: entity
+  parent: [ BaseVisitorBeacon, DefaultStationBeaconChapel ]
+  id: VisitorBeaconChapel
+  name: "[Service] [Chapel] beacon"
+  description: A place for walks. Calm visitors drop by more often than others.
+  components:
+  - type: StationVisitorBeacon
+    purpose: Service
+
+- type: entity
+  parent: [ BaseVisitorBeacon, DefaultStationBeaconDockingArm ]
+  id: VisitorBeaconDockingArm
+  name: "[Service] [Docking] beacon"
+  description: Visitors who need a ride to the trade station wait here.
+
+- type: entity
+  parent: [ BaseVisitorBeacon, DefaultStationBeaconEvac ]
+  id: VisitorBeaconEvac
+  name: "[Service] [Evac] beacon"
+  description: Visitors wait here for a ride to the trade station when there is no docking beacon.

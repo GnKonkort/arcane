@@ -1,5 +1,3 @@
-station-visitor-horny-genitals = Oh. Everything is showing.
-station-visitor-horny-breasts = No bra makes that even better.
 station-visitor-shy-mono-1 = Sorry, I'm not good at starting conversations.
 station-visitor-shy-mono-2 = I feel calmer when it's quiet.
 station-visitor-shy-hurt-1 = Please don't...

@@ -2,7 +2,6 @@ using System.Linq;
 using System.Numerics;
 using Content.Server.AlertLevel;
 using Content.Server.Cargo.Systems;
-using Content.Server.Chat.Systems;
 using Content.Server.Humanoid;
 using Content.Server.NPC.HTN;
 using Content.Server.Station.Systems;
@@ -12,7 +11,6 @@ using Content.Shared._Arcane.ErpPanel.Requirements;
 using Content.Shared._Arcane.ERP;
 using Content.Shared._Citadel.ERP;
 using Content.Shared._Citadel.Visitors;
-using Content.Shared.Chat;
 using Content.Shared.Damage.Systems;
 using Content.Shared.DoAfter;
 using Content.Shared.Examine;
@@ -44,11 +42,15 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
     private const float TalkRange = 4f;
     private const float WitnessRange = 10f;
     private const float PhraseDelay = 2.5f;
+    private const int OrderCancelDamage = 5;
+    private const string SmallTalk = "SmallTalk";
+
+    // Two free visitors sometimes talk about each other instead of the station.
+    private const float ProposalChance = 0.2f;
 
     [Dependency] private readonly IPrototypeManager _proto = default!;
     [Dependency] private readonly IRobustRandom _random = default!;
     [Dependency] private readonly IGameTiming _timing = default!;
-    [Dependency] private readonly ChatSystem _chat = default!;
     [Dependency] private readonly EntityLookupSystem _lookup = default!;
     [Dependency] private readonly ExamineSystemShared _examine = default!;
     [Dependency] private readonly SharedInteractionSystem _interaction = default!;
@@ -68,6 +70,9 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
     [Dependency] private readonly StationVisitorMindSystem _mind = default!;
     [Dependency] private readonly SharedUserInterfaceSystem _ui = default!;
     [Dependency] private readonly RotateToFaceSystem _rotate = default!;
+    [Dependency] private readonly StationVisitorDriveSystem _drives = default!;
+    [Dependency] private readonly StationVisitorOrderSystem _orders = default!;
+    [Dependency] private readonly StationVisitorSpeechSystem _speech = default!;
 
     public override void Initialize()
     {
@@ -265,16 +270,25 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
         if (!TryComp<StationVisitorSocialComponent>(visitor, out var social) || RefusesTalk(visitor, user))
             return false;
 
-        var key = CharacterKey(user);
-        if (social.TalkReady.TryGetValue(key, out var ready) && _timing.CurTime < ready)
+        if (_speech.IsIntimate(visitor))
         {
-            Speak(visitor, Loc.GetString("station-visitor-talk-wait"));
+            if (!_speech.IsIntimateWith(visitor, user))
+                _speech.Answer(visitor, "busy", user);
+            else
+                _speech.SayIntimate(visitor, user);
+            return false;
+        }
+
+        var key = CharacterKey(user);
+        if (social.TalkReady.TryGetValue(key, out var ready) && _timing.CurTime < ready || !_speech.CanSmallTalk(visitor))
+        {
+            _speech.Answer(visitor, "later", user);
             return false;
         }
 
         social.TalkReady[key] = _timing.CurTime + StationVisitorReputation.TalkCooldown;
+        _speech.Chat(visitor, user);
         AddReputation(visitor, social, user, StationVisitorReputation.Talk);
-        Speak(visitor, _personality.Line(social, "mono"));
         return true;
     }
 
@@ -285,7 +299,7 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
 
         var gain = StationVisitorReputation.Gift(_pricing.GetPrice(item));
         AddReputation(visitor, social, user, gain);
-        Speak(visitor, _personality.Line(social, "gift"));
+        _speech.Answer(visitor, "gift", user);
         return true;
     }
 
@@ -371,7 +385,7 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
                 if (social.Horny && _timing.CurTime >= social.NextErpResponse)
                 {
                     social.NextErpResponse = _timing.CurTime + TimeSpan.FromSeconds(8);
-                    _personality.TryWatchMasturbate(uid, visitor);
+                    _personality.TryWatchMasturbate(uid);
                 }
             }
         }
@@ -450,26 +464,50 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
         if (!walkAway || watched is not { } target || !Exists(target))
             return;
 
+        social.WalkAwayFrom = target;
+    }
+
+    public bool WantsWatchLeave(EntityUid uid)
+    {
+        return TryComp<StationVisitorSocialComponent>(uid, out var social) && social.WalkAwayFrom is { } target && Exists(target);
+    }
+
+    public bool FindWatchLeave(EntityUid uid)
+    {
+        if (!TryComp<StationVisitorSocialComponent>(uid, out var social) || social.WalkAwayFrom is not { } target || !Exists(target))
+            return false;
+
         var away = _transform.GetWorldPosition(uid) - _transform.GetWorldPosition(target);
         if (away.LengthSquared() < 0.01f)
             away = new Vector2(1f, 0f);
-        away = Vector2.Normalize(away) * 4f;
-        visitor.TravelTarget = Transform(uid).Coordinates.Offset(away);
-        visitor.RouteReady = false;
-        _visitors.SyncVisitor(uid);
+        var here = _transform.GetMapCoordinates(uid);
+        _visitors.SetMoveTarget(uid, _transform.ToCoordinates(here.Offset(Vector2.Normalize(away) * 4f)));
+        return true;
     }
 
-    private void TryStartErpResponse(Entity<StationVisitorComponent> visitor, StationVisitorSocialComponent social, EntityUid user, string interactionId)
+    public VisitorStep WatchLeaveStep(EntityUid uid)
+    {
+        StopWatchLeave(uid, false);
+        return VisitorStep.Done;
+    }
+
+    public void StopWatchLeave(EntityUid uid, bool failed)
+    {
+        if (TryComp<StationVisitorSocialComponent>(uid, out var social))
+            social.WalkAwayFrom = null;
+    }
+
+    private bool TryStartErpResponse(Entity<StationVisitorComponent> visitor, StationVisitorSocialComponent social, EntityUid user, string interactionId)
     {
         if (social.Hostile || !HasComp<ActorComponent>(user))
-            return;
+            return false;
 
         if (!CanTakePartInSex(visitor) || !CanTakePartInSex(user))
-            return;
+            return false;
 
         var rep = GetReputation(social, user);
         if (!social.Horny && rep <= StationVisitorReputation.AcceptErp)
-            return;
+            return false;
 
         var response = interactionId switch
         {
@@ -478,11 +516,11 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
             _ => null,
         };
         if (response == null)
-            return;
+            return false;
 
         var chance = social.Horny ? 0.8f : 0.55f;
         if (!_random.Prob(chance))
-            return;
+            return false;
 
         social.ErpPartner = user;
         social.ErpResponse = response;
@@ -491,12 +529,14 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
         social.HoldUntil = _timing.CurTime + TimeSpan.FromSeconds(_random.NextFloat(18f, 28f));
         StopMoving(visitor, social);
         TryOpenFly(visitor);
-        Speak(visitor, Loc.GetString(response == "CockBlowjob" ? "station-visitor-erp-mouth" : "station-visitor-erp-ride"));
+        _speech.SayIntimate(visitor, user, response == "CockBlowjob" ? "mouth" : "ride");
+        return true;
     }
 
     private void StopMoving(Entity<StationVisitorComponent> visitor, StationVisitorSocialComponent social)
     {
-        visitor.Comp.TravelTarget = null;
+        if (!_drives.IsEscaping(visitor))
+            visitor.Comp.TravelTarget = null;
         visitor.Comp.FollowTarget = null;
         SetHtn(visitor, true);
         _visitors.SyncVisitor(visitor);
@@ -516,7 +556,14 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
 
     private void OnDamage(Entity<StationVisitorComponent> ent, ref DamageChangedEvent args)
     {
-        if (!args.DamageIncreased || args.Origin == null || args.DamageDelta == null)
+        if (!args.DamageIncreased || args.DamageDelta == null)
+            return;
+
+        // Hunger hurts in small doses without an attacker, and food is the cure for that.
+        if (args.Origin != null && args.Origin != ent.Owner || args.DamageDelta.GetTotal() >= OrderCancelDamage)
+            _orders.Cancel(ent);
+
+        if (args.Origin == null)
             return;
 
         if (!TryComp<StationVisitorSocialComponent>(ent, out var social))
@@ -527,15 +574,14 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
             return;
 
         _mind.Remember(ent, Name(origin), "hurt");
-        if (social.SexPhase != StationVisitorSexPhase.None)
-            AbortSex(ent, social);
+        InterruptSex(ent);
         ReleaseHold(ent);
 
         if (HasComp<ActorComponent>(origin) && !HasComp<StationVisitorComponent>(origin))
         {
             AddReputation(ent, social, origin, StationVisitorReputation.Damage(args.DamageDelta.GetTotal().Float()));
             LowerStation(ent.Comp, 1);
-            Speak(ent, _personality.Line(social, "hurt"));
+            _speech.Answer(ent, "hurt", origin);
             if (GetReputation(social, origin) <= StationVisitorReputation.Hostile)
             {
                 BecomeHostile(ent, social, origin);
@@ -544,21 +590,42 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
         }
         else
         {
-            _mind.TryAmbientSpeak(ent, _personality.Line(social, "hurt"));
+            _speech.Urgent(ent, "hurt", origin);
         }
 
         if (!social.Hostile)
             _mind.ReactToAttack(ent, origin);
     }
 
-    public void InterruptForThreat(EntityUid uid)
+    /// <summary>
+    /// Danger or pain ends everything intimate at once, for the partner too.
+    /// </summary>
+    public void InterruptSex(EntityUid uid)
     {
-        if (!TryComp<StationVisitorSocialComponent>(uid, out var social) || social.Hostile || !social.Busy)
+        _speech.EndIntimate(uid);
+        if (TryComp<StationVisitorSocialComponent>(uid, out var social) && social.SexPhase != StationVisitorSexPhase.None)
+            AbortSex(uid, social);
+    }
+
+    /// <summary>
+    /// What the visitor thinks of somebody it has already dealt with. Null for a stranger.
+    /// </summary>
+    public int? Opinion(EntityUid uid, EntityUid user)
+    {
+        return TryComp<StationVisitorSocialComponent>(uid, out var social) && social.Reputation.TryGetValue(CharacterKey(user), out var value) ? value : null;
+    }
+
+    /// <summary>
+    /// Ends small talk between two visitors for both of them. Sex has its own ending.
+    /// </summary>
+    public void EndDialogue(EntityUid uid)
+    {
+        if (!TryComp<StationVisitorSocialComponent>(uid, out var social) || !social.Busy || social.SexPhase != StationVisitorSexPhase.None)
             return;
 
         var partner = social.Partner;
         EndBusy(uid, social);
-        if (partner != null && TryComp<StationVisitorSocialComponent>(partner, out var partnerSocial))
+        if (TryComp<StationVisitorSocialComponent>(partner, out var partnerSocial) && partnerSocial.Partner == uid)
             EndBusy(partner.Value, partnerSocial);
     }
 
@@ -582,6 +649,7 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
 
     public void HandleOrgasm(Entity<StationVisitorComponent> ent)
     {
+        _speech.Climax(ent);
         if (!TryComp<StationVisitorSocialComponent>(ent, out var social))
             return;
 
@@ -607,8 +675,25 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
 
         social.LastErpUser = args.User;
         social.LastErpAt = _timing.CurTime;
-        ReactToErp(ent, social, args.User, args.InteractionId);
-        TryStartErpResponse(ent, social, args.User, args.InteractionId);
+        if (!ReactToErp(ent, social, args.User, args.InteractionId))
+        {
+            _speech.EndIntimate(ent);
+            return;
+        }
+
+        if (IsErp(args.InteractionId))
+        {
+            EndDialogue(ent);
+            _speech.NoteIntimate(ent, args.User);
+        }
+
+        if (TryStartErpResponse(ent, social, args.User, args.InteractionId) || !_random.Prob(0.55f))
+            return;
+
+        if (IsErp(args.InteractionId))
+            _speech.SayIntimate(ent, args.User);
+        else
+            _speech.SayIntimate(ent, args.User, "flirt");
     }
 
     private void OnWitnessErp(ErpInteractionWitnessEvent args)
@@ -616,6 +701,8 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
         if (!TryComp<TransformComponent>(args.Target, out var targetXform))
             return;
 
+        var erp = IsErp(args.InteractionId);
+        var adults = CanTakePartInSex(args.User) && CanTakePartInSex(args.Target);
         var query = EntityQueryEnumerator<StationVisitorComponent, StationVisitorSocialComponent, TransformComponent>();
         while (query.MoveNext(out var uid, out _, out var social, out var xform))
         {
@@ -627,14 +714,16 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
 
             var alreadyWatching = social.WatchTarget == args.Target;
             BeginWatch(uid, social, args.Target);
-            if (alreadyWatching || social.WatchTarget != args.Target || _timing.CurTime < social.NextWatchLine)
+            if (!erp || alreadyWatching || social.WatchTarget != args.Target || _timing.CurTime < social.NextWatchLine)
                 continue;
 
             social.NextWatchLine = _timing.CurTime + TimeSpan.FromSeconds(40);
-            if (social.Horny && _random.Prob(0.35f))
-                Speak((uid, Comp<StationVisitorComponent>(uid)), Loc.GetString(_random.Pick(HornyWatch)));
+            if (!adults || !CanTakePartInSex(uid))
+                _speech.React(uid, "look-away");
+            else if (social.Horny && _random.Prob(0.35f))
+                _speech.React(uid, "watch-horny");
             else if (_random.Prob(0.45f))
-                Speak((uid, Comp<StationVisitorComponent>(uid)), _personality.Line(social, "watch"));
+                _speech.React(uid, "watch");
         }
     }
 
@@ -644,7 +733,7 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
             return;
 
         AddReputation(ent, social, args.User, StationVisitorReputation.Heal);
-        Speak(ent, _personality.Line(social, "heal"));
+        _speech.Answer(ent, "heal", args.User);
     }
 
     private void OnInjected(StationVisitorInjectedEvent args)
@@ -653,7 +742,7 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
             return;
 
         AddReputation((args.Target, visitor), social, args.User, StationVisitorReputation.Inject);
-        Speak((args.Target, visitor), _personality.Line(social, "heal"));
+        _speech.Answer(args.Target, "heal", args.User);
     }
 
     private void OnStripped(StationVisitorStrippedEvent args)
@@ -665,7 +754,7 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
             return;
 
         AddReputation((args.Target, visitor), social, args.User, -3);
-        Speak((args.Target, visitor), _personality.Line(social, "strip"));
+        _speech.Answer(args.Target, "strip", args.User);
         _mind.Remember(args.Target, Name(args.User), "strip");
         TryOpenFly(args.Target);
     }
@@ -688,7 +777,7 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
             return;
 
         AddReputation(ent, social, user, StationVisitorReputation.Revive);
-        Speak(ent, _personality.Line(social, "revive"));
+        _speech.Answer(ent, "revive", user);
     }
 
     public void NoteReviver(EntityUid visitor, EntityUid user)
@@ -705,31 +794,32 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
         EvacuateStation(args.Station);
     }
 
-    private void ReactToErp(Entity<StationVisitorComponent> visitor, StationVisitorSocialComponent social, EntityUid user, string interactionId)
+    /// <summary>
+    /// True when the visitor welcomes what the player does.
+    /// </summary>
+    private bool ReactToErp(Entity<StationVisitorComponent> visitor, StationVisitorSocialComponent social, EntityUid user, string interactionId)
     {
         var rep = GetReputation(social, user);
         var rough = IsRough(interactionId) || (rep < 0 && IsErp(interactionId));
         if (rough)
         {
             AddReputation(visitor, social, user, rep < 0 && !IsRough(interactionId) ? StationVisitorReputation.NegativeErp : StationVisitorReputation.Rough);
-            Speak(visitor, _personality.Line(social, "rough"));
+            _speech.Answer(visitor, "rough", user);
             if (GetReputation(social, user) <= StationVisitorReputation.Hostile)
                 BecomeHostile(visitor, social, user);
-            return;
+            return false;
         }
 
         if (social.Horny || rep > StationVisitorReputation.AcceptErp)
         {
-            if (_random.Prob(0.55f))
-                Speak(visitor, Loc.GetString(_random.Pick(FlirtLines)));
             if (!IsErp(interactionId))
                 TryFriendly(visitor, social, user);
-            return;
+            return true;
         }
 
         if (rep <= StationVisitorReputation.AcceptErp && IsErp(interactionId))
         {
-            Speak(visitor, _personality.Line(social, "rough"));
+            _speech.Answer(visitor, "rough", user);
             TryOpenFly(visitor);
             TryRespond(visitor, user);
         }
@@ -737,6 +827,8 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
         {
             TryFriendly(visitor, social, user);
         }
+
+        return false;
     }
 
     private void TryFriendly(Entity<StationVisitorComponent> visitor, StationVisitorSocialComponent social, EntityUid user)
@@ -751,10 +843,7 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
 
     private void TryStartDialogue(EntityUid uid, StationVisitorComponent visitor, StationVisitorSocialComponent social, TransformComponent xform)
     {
-        if (visitor.Leaving || visitor.FollowTarget != null || _timing.CurTime < social.NextSocial || _mind.IsAvoidingThreat(uid) || IsHeld(uid))
-            return;
-
-        if (TryComp<StationVisitorNeedsComponent>(uid, out var needs) && needs.Seeking)
+        if (visitor.Leaving || visitor.FollowTarget != null || _timing.CurTime < social.NextSocial || !_drives.CanChat(uid))
             return;
 
         social.NextSocial = _timing.CurTime + TimeSpan.FromSeconds(_random.NextFloat(22f, 40f));
@@ -772,7 +861,7 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
             if (!_mobState.IsAlive(other) || !_examine.InRangeUnOccluded(uid, other.Owner, TalkRange))
                 continue;
 
-            if (IsHeld(other) || (TryComp<StationVisitorNeedsComponent>(other, out var otherNeeds) && otherNeeds.Choice == StationVisitorChoice.Clothes))
+            if (!_drives.CanChat(other))
                 continue;
 
             partner = other.Owner;
@@ -783,16 +872,48 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
         if (partner == null || partnerSocial == null)
             return;
 
-        var topics = _proto.EnumeratePrototypes<StationVisitorDialogueTopicPrototype>().ToList();
-        if (topics.Count == 0)
+        if (_random.Prob(ProposalChance) && TryStartProposal(uid, social, partner.Value, partnerSocial))
             return;
 
-        var topic = _random.Pick(topics);
-        if (topic.Dialogues.Count == 0)
-            return;
+        TryStartChat(uid, partner.Value);
+    }
 
-        var dialogue = _random.Pick(topic.Dialogues);
-        BeginDialogue(uid, social, partner.Value, partnerSocial, topic.ID, dialogue.Lines);
+    /// <summary>
+    /// Starts a conversation about what matters to the first of the two now.
+    /// </summary>
+    public bool TryStartChat(EntityUid uid, EntityUid partner)
+    {
+        if (!TryComp<StationVisitorSocialComponent>(uid, out var social)
+            || !TryComp<StationVisitorSocialComponent>(partner, out var partnerSocial)
+            || IsOccupied(uid)
+            || IsOccupied(partner)
+            || _speech.PickDialogue(uid, partner) is not { } lines)
+            return false;
+
+        BeginDialogue(uid, social, partner, partnerSocial, SmallTalk, lines);
+        return true;
+    }
+
+    private bool TryStartProposal(EntityUid uid, StationVisitorSocialComponent social, EntityUid partner, StationVisitorSocialComponent partnerSocial)
+    {
+        if (!CanTakePartInSex(uid)
+            || !CanTakePartInSex(partner)
+            || !_speech.CanSmallTalk(uid)
+            || !_speech.CanSmallTalk(partner)
+            || !_drives.IsFree(uid)
+            || !_drives.IsFree(partner))
+            return false;
+
+        foreach (var topic in _proto.EnumeratePrototypes<StationVisitorDialogueTopicPrototype>())
+        {
+            if (!topic.Sex || topic.Dialogues.Count == 0)
+                continue;
+
+            BeginDialogue(uid, social, partner, partnerSocial, topic.ID, _random.Pick(topic.Dialogues).Lines);
+            return true;
+        }
+
+        return false;
     }
 
     private void BeginDialogue(EntityUid uid, StationVisitorSocialComponent social, EntityUid partner, StationVisitorSocialComponent partnerSocial, string topic, List<string> lines)
@@ -815,56 +936,51 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
         partnerSocial.NextLine = _timing.CurTime + TimeSpan.FromSeconds(PhraseDelay);
         social.BusyUntil = _timing.CurTime + TimeSpan.FromSeconds(PhraseDelay * (lines.Count + 1) + 2f);
         partnerSocial.BusyUntil = social.BusyUntil;
-
-        if (TryComp<StationVisitorComponent>(uid, out var visitor))
-        {
-            visitor.TravelTarget = null;
-            _visitors.SyncVisitor(uid);
-        }
-
-        if (TryComp<StationVisitorComponent>(partner, out var other))
-        {
-            other.TravelTarget = null;
-            _visitors.SyncVisitor(partner);
-        }
     }
 
     private void UpdateBusy(EntityUid uid, StationVisitorComponent visitor, StationVisitorSocialComponent social, TransformComponent xform)
     {
-        if (social.Lines.Count > 0 && social.Partner is { } partner && Exists(partner))
-        {
-            if (_timing.CurTime >= social.NextLine && social.LineIndex < social.Lines.Count && !social.LineFromPartner)
-            {
-                Speak((uid, visitor), Loc.GetString(social.Lines[social.LineIndex]));
-                social.LineIndex++;
-                social.LineFromPartner = true;
-                if (TryComp<StationVisitorSocialComponent>(partner, out var partnerSocial))
-                {
-                    partnerSocial.LineIndex = social.LineIndex;
-                    partnerSocial.LineFromPartner = false;
-                    partnerSocial.NextLine = _timing.CurTime + TimeSpan.FromSeconds(PhraseDelay);
-                }
-            }
-
-            if (social.LineIndex >= social.Lines.Count && _timing.CurTime >= social.BusyUntil)
-                FinishDialogue(uid, visitor, social);
-            return;
-        }
-
         if (social.SexPhase != StationVisitorSexPhase.None)
         {
             UpdateSex(uid, visitor, social, xform);
             return;
         }
 
-        if (social.Topic != null && social.Partner is { } sexPartner && Exists(sexPartner) && _timing.CurTime >= social.NextLine)
+        if (social.Lines.Count == 0
+            || social.Partner is not { } partner
+            || !_mobState.IsAlive(partner)
+            || !TryComp<StationVisitorSocialComponent>(partner, out var partnerSocial)
+            || !partnerSocial.Busy
+            || partnerSocial.Partner != uid)
         {
-            social.NextLine = _timing.CurTime + TimeSpan.FromSeconds(4);
-            TrySexAction(uid, sexPartner);
+            EndDialogue(uid);
+            return;
         }
 
-        if (_timing.CurTime >= social.BusyUntil)
-            EndBusy(uid, social);
+        if (_timing.CurTime >= social.NextLine && social.LineIndex < social.Lines.Count && !social.LineFromPartner)
+        {
+            // Something intimate or a nap in the middle of small talk ends it.
+            if (social.Topic == SmallTalk && !_speech.CanSmallTalk(uid))
+            {
+                EndDialogue(uid);
+                return;
+            }
+
+            _speech.SayLine(uid, social.Lines[social.LineIndex], partner);
+            social.LineIndex++;
+            social.LineFromPartner = true;
+            partnerSocial.LineIndex = social.LineIndex;
+            partnerSocial.LineFromPartner = false;
+            partnerSocial.NextLine = _timing.CurTime + TimeSpan.FromSeconds(PhraseDelay);
+        }
+
+        if (_timing.CurTime < social.BusyUntil)
+            return;
+
+        if (social.LineIndex >= social.Lines.Count)
+            FinishDialogue(uid, visitor, social);
+        else
+            EndDialogue(uid);
     }
 
     private void TrySexAction(EntityUid uid, EntityUid partner)
@@ -890,9 +1006,12 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
     {
         var partner = social.Partner;
         var topic = social.Topic;
-        EndBusy(uid, social);
-        if (partner != null && TryComp<StationVisitorSocialComponent>(partner, out var partnerSocial))
-            EndBusy(partner.Value, partnerSocial);
+        EndDialogue(uid);
+        if (partner is { } companion)
+        {
+            _speech.NoteMet(uid, companion);
+            _speech.NoteMet(companion, uid);
+        }
 
         if (topic == null || partner == null || !_proto.TryIndex<StationVisitorDialogueTopicPrototype>(topic, out var proto) || !proto.Sex)
             return;
@@ -902,10 +1021,10 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
 
         var chance = self.Horny || other.Horny ? 0.75f : 0.45f;
         if (_random.Prob(chance))
-            BeginSex(uid, visitor, self, partner.Value, other);
+            BeginSex(uid, visitor, self, partner.Value, other, "invite");
     }
 
-    private void BeginSex(EntityUid uid, StationVisitorComponent visitor, StationVisitorSocialComponent social, EntityUid partner, StationVisitorSocialComponent partnerSocial)
+    private void BeginSex(EntityUid uid, StationVisitorComponent visitor, StationVisitorSocialComponent social, EntityUid partner, StationVisitorSocialComponent partnerSocial, string invitation)
     {
         if (visitor.Leaving || !TryComp<StationVisitorComponent>(partner, out var other) || other.Leaving)
             return;
@@ -914,7 +1033,11 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
             return;
 
         StartSexWalk(uid, visitor, social, partner, other, partnerSocial);
-        Speak((uid, visitor), Loc.GetString("station-visitor-sex-start"));
+        _speech.NoteIntimate(uid, partner);
+        _speech.NoteIntimate(partner, uid);
+
+        // It follows the last line of the talk that led here.
+        _speech.InviteLater(uid, partner, invitation);
     }
 
     private void EndBusy(EntityUid uid, StationVisitorSocialComponent social)
@@ -927,7 +1050,8 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
         social.Topic = null;
         social.Lines.Clear();
         social.LineIndex = 0;
-        social.NextSocial = _timing.CurTime + TimeSpan.FromSeconds(_random.NextFloat(20f, 40f));
+        social.NextSocial = _timing.CurTime + TimeSpan.FromSeconds(_random.NextFloat(45f, 90f));
+        _needs.NoteCompany(uid);
         if (TryComp<StationVisitorComponent>(uid, out _))
             _visitors.SyncVisitor(uid);
     }
@@ -1069,7 +1193,12 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
             if (!genitals && !breasts)
                 continue;
 
-            _mind.TryAmbientSpeak(uid, _personality.ExposureLine(social, genitals));
+            if (!CanTakePartInSex(uid) || !CanTakePartInSex(other))
+                _speech.Remark(uid, "exposed", other);
+            else if (social.Horny)
+                _speech.Remark(uid, genitals ? "genitals-horny" : "breasts-horny", other);
+            else
+                _speech.Remark(uid, genitals ? "genitals" : "breasts", other);
             return;
         }
     }
@@ -1088,7 +1217,7 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
             return;
 
         _visitors.SendVisitorToCryo(uid);
-        Speak((uid, visitor), Loc.GetString("station-visitor-danger-leave"));
+        _speech.SayLater(uid, "danger-leave", _random.NextFloat(0.5f, 5f), urgent: true);
         _ = social;
     }
 
@@ -1116,13 +1245,11 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
 
     private void BecomeHostile(Entity<StationVisitorComponent> visitor, StationVisitorSocialComponent social, EntityUid target)
     {
-        if (social.SexPhase != StationVisitorSexPhase.None)
-            AbortSex(visitor, social);
-
+        InterruptSex(visitor);
+        EndDialogue(visitor);
         social.Hostile = true;
         social.HostileTarget = target;
         social.FightUntil = _timing.CurTime + TimeSpan.FromSeconds(12);
-        social.Busy = false;
         SetHtn(visitor, true);
         visitor.Comp.FollowTarget = null;
         visitor.Comp.TravelTarget = null;
@@ -1135,7 +1262,7 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
             _htn.Replan(htn);
         }
 
-        Speak(visitor, Loc.GetString("station-visitor-hostile"));
+        _speech.Answer(visitor, "hostile", target);
     }
 
     private void SetHtn(EntityUid uid, bool enabled)
@@ -1220,12 +1347,12 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
 
         if (!CanOfferContacts(visitor.Owner, user))
         {
-            Speak(visitor, Loc.GetString("station-visitor-contacts-refuse"));
+            _speech.AnswerText(visitor, Loc.GetString("station-visitor-contacts-refuse"), user);
             return false;
         }
 
         social.Contacts.Add(CharacterKey(user));
-        Speak(visitor, Loc.GetString("station-visitor-contacts-accept"));
+        _speech.AnswerText(visitor, Loc.GetString("station-visitor-contacts-accept"), user);
         return true;
     }
 
@@ -1234,7 +1361,7 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
         if (social.Contacts.Contains(key) || !social.ContactOffered.Add(key))
             return;
 
-        Speak(visitor, Loc.GetString("station-visitor-contacts-offer"));
+        _speech.AnswerText(visitor, Loc.GetString("station-visitor-contacts-offer"));
     }
 
     private int GetReputation(StationVisitorSocialComponent social, EntityUid user)
@@ -1306,47 +1433,8 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
         record.Popularity = StationVisitorEconomy.ClampPopularity(record.Popularity - amount);
     }
 
-    private void Speak(Entity<StationVisitorComponent> ent, string text)
-    {
-        _chat.TrySendInGameICMessage(ent, text, InGameICChatType.Speak, false, checkRadioPrefix: false, ignoreActionBlocker: true);
-    }
-
     private static bool IsDangerAlert(string level)
     {
         return level is "red" or "gamma" or "delta";
     }
-
-    private static readonly string[] Monologues =
-    [
-        "station-visitor-mono-1",
-        "station-visitor-mono-2",
-        "station-visitor-mono-3",
-        "station-visitor-mono-4",
-    ];
-
-    private static readonly string[] ProtestLines =
-    [
-        "station-visitor-protest-1",
-        "station-visitor-protest-2",
-        "station-visitor-protest-3",
-    ];
-
-    private static readonly string[] FlirtLines =
-    [
-        "station-visitor-flirt-1",
-        "station-visitor-flirt-2",
-        "station-visitor-flirt-3",
-    ];
-
-    private static readonly string[] NeutralWatch =
-    [
-        "station-visitor-watch-1",
-        "station-visitor-watch-2",
-    ];
-
-    private static readonly string[] HornyWatch =
-    [
-        "station-visitor-watch-horny-1",
-        "station-visitor-watch-horny-2",
-    ];
 }

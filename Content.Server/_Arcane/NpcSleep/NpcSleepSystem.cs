@@ -54,6 +54,19 @@ public sealed class NpcSleepSystem : EntitySystem
         var query = EntityQueryEnumerator<HTNComponent, TransformComponent>();
         while (query.MoveNext(out var uid, out var htn, out var xform))
         {
+            // модифицированно Citadel: посетители станции не спят, когда рядом нет игроков.
+            if (HasComp<Content.Shared._Citadel.Visitors.StationVisitorComponent>(uid))
+            {
+                if (HasComp<NpcSleepingComponent>(uid))
+                {
+                    RemComp<NpcSleepingComponent>(uid);
+                    if (!htn.Enabled)
+                        _htn.SetHTNEnabled((uid, htn), true);
+                }
+
+                continue;
+            }
+
             var sleeping = HasComp<NpcSleepingComponent>(uid);
 
             if (!PlayerNearby(_transform.GetMapCoordinates(xform)))

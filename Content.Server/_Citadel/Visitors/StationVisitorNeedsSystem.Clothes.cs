@@ -1,4 +1,3 @@
-using Content.Server.NPC.HTN;
 using Content.Shared._Citadel.Visitors;
 using Content.Shared.Clothing.Components;
 using Content.Shared.Humanoid;
@@ -17,7 +16,6 @@ public sealed partial class StationVisitorNeedsSystem
     private static readonly TimeSpan PassiveClothesTime = TimeSpan.FromSeconds(30);
 
     [Dependency] private readonly InventorySystem _worn = default!;
-    [Dependency] private readonly HTNSystem _htn = default!;
     [Dependency] private readonly SharedContainerSystem _containers = default!;
 
     private bool NeedsClothes(EntityUid uid)
@@ -27,8 +25,11 @@ public sealed partial class StationVisitorNeedsSystem
             && !_worn.TryGetSlotEntity(uid, "outerClothing", out _);
     }
 
-    private bool TryClothes(EntityUid uid, StationVisitorComponent visitor, StationVisitorNeedsComponent needs, StationVisitorSocialComponent social, TransformComponent xform)
+    public bool WantsClothes(EntityUid uid)
     {
+        if (!TryComp<StationVisitorNeedsComponent>(uid, out var needs) || !TryComp<StationVisitorSocialComponent>(uid, out var social))
+            return false;
+
         if (!NeedsClothes(uid))
         {
             needs.UndressedSince = TimeSpan.Zero;
@@ -40,215 +41,81 @@ public sealed partial class StationVisitorNeedsSystem
         {
             needs.UndressedSince = _timing.CurTime;
             needs.ClothesPassive = _random.Prob(0.4f);
-            needs.NextClothesSearch = TimeSpan.Zero;
         }
 
-        if (needs.ClothesPassive && _timing.CurTime - needs.UndressedSince >= PassiveClothesTime)
-        {
-            needs.ClothesPassive = false;
-            needs.NextClothesSearch = TimeSpan.Zero;
-        }
-
+        // Own clothes nearby are the Dress drive.
         if (social.StoredClothes.Count > 0)
             return false;
 
+        if (needs.ClothesPassive && _timing.CurTime - needs.UndressedSince >= PassiveClothesTime)
+            needs.ClothesPassive = false;
+
+        return !needs.ClothesPassive || TryFindLooseClothes(uid, needs, Transform(uid), out _);
+    }
+
+    public bool FindClothes(EntityUid uid)
+    {
+        if (!TryComp<StationVisitorNeedsComponent>(uid, out var needs))
+            return false;
+
         if (_inventory.TryFind(uid, item => TryClothesSlot(uid, item, out _), out var carried) && WearClothes(uid, carried))
+            return true;
+
+        var xform = Transform(uid);
+        if (needs.ClothesItem is not { } loose || !IsLoose(loose))
         {
-            FinishClothes(uid, visitor, needs, social);
+            needs.ClothesItem = null;
+            if (TryFindLooseClothes(uid, needs, xform, out loose))
+                needs.ClothesItem = loose;
+        }
+
+        if (needs.ClothesItem != null)
+        {
+            _visitors.SetMoveTarget(uid, loose);
             return true;
         }
 
-        if (TryFindLooseClothes(uid, needs, xform, out var loose))
-        {
-            ClearTrip(uid, visitor, social);
-            StandVisitor(uid, visitor);
-            needs.Choice = StationVisitorChoice.Clothes;
-            needs.Seeking = true;
-            needs.ClothesItem = loose;
-            needs.ClothesTripUntil = _timing.CurTime + TimeSpan.FromSeconds(20);
-            visitor.TravelTarget = Transform(loose).Coordinates;
-            WriteNeedTarget(uid, visitor.TravelTarget.Value);
-            _visitors.SyncVisitor(uid);
-            return ContinueClothes(uid, visitor, needs, social, xform);
-        }
-
-        if (needs.ClothesPassive || _timing.CurTime < needs.NextClothesSearch)
-            return false;
-
-        needs.NextClothesSearch = _timing.CurTime + TimeSpan.FromSeconds(15);
-        if (!TryPickClothesVendor(uid, needs, xform, out var machine, out var itemId))
+        if (!TryPickClothesVendor(uid, needs, xform, out var machine))
         {
             needs.ClothesPassive = true;
             needs.UndressedSince = _timing.CurTime;
             return false;
         }
 
-        ClearTrip(uid, visitor, social);
-        StandVisitor(uid, visitor);
-        needs.Choice = StationVisitorChoice.Clothes;
-        needs.Seeking = true;
         needs.Machine = machine;
-        needs.WantedItem = itemId;
         needs.Vended = false;
-        xform.Coordinates.TryDistance(EntityManager, Transform(machine).Coordinates, out var distance);
-        needs.ClothesTripUntil = _timing.CurTime + TimeSpan.FromSeconds(40f + distance);
-        visitor.TravelTarget = Transform(machine).Coordinates;
-        WriteNeedTarget(uid, visitor.TravelTarget.Value);
-        Log.Info($"visitor {ToPrettyString(uid)} walking to clothing vendor {ToPrettyString(machine)}");
-        _visitors.SyncVisitor(uid);
+        _visitors.SetMoveTarget(uid, machine);
         return true;
     }
 
-    private bool ContinueClothes(EntityUid uid, StationVisitorComponent visitor, StationVisitorNeedsComponent needs, StationVisitorSocialComponent social, TransformComponent xform)
+    public VisitorStep ClothesStep(EntityUid uid)
     {
         if (!NeedsClothes(uid))
-        {
-            FinishClothes(uid, visitor, needs, social);
-            return false;
-        }
+            return VisitorStep.Done;
 
-        needs.Seeking = true;
-        if (!needs.Vended && needs.ClothesItem == null && _timing.CurTime >= needs.NextClothesSearch)
-        {
-            needs.NextClothesSearch = _timing.CurTime + TimeSpan.FromSeconds(2);
-            if (TryFindLooseClothes(uid, needs, xform, out var nearby))
-            {
-                needs.ClothesItem = nearby;
-                needs.Machine = null;
-                needs.ClothesTripUntil = _timing.CurTime + TimeSpan.FromSeconds(20);
-                visitor.TravelTarget = Transform(nearby).Coordinates;
-                WriteNeedTarget(uid, visitor.TravelTarget.Value);
-            }
-        }
+        if (!TryComp<StationVisitorNeedsComponent>(uid, out var needs))
+            return VisitorStep.Failed;
 
         if (needs.ClothesItem is { } loose)
         {
-            if (!IsLoose(loose) || _timing.CurTime >= needs.ClothesTripUntil)
-            {
-                needs.FailedMachines[loose] = _timing.CurTime + TimeSpan.FromSeconds(60);
-                ClearTrip(uid, visitor, social);
-                needs.NextChoice = _timing.CurTime;
-                return false;
-            }
-
-            if (!_transform.InRange(uid, loose, 1.5f))
-            {
-                WalkToClothes(uid, visitor, Transform(loose).Coordinates);
-                return true;
-            }
-
-            if (!WearClothes(uid, loose))
-            {
-                needs.FailedMachines[loose] = _timing.CurTime + TimeSpan.FromSeconds(60);
-                ClearTrip(uid, visitor, social);
-                return false;
-            }
-
-            FinishClothes(uid, visitor, needs, social);
-            return true;
+            needs.ClothesItem = null;
+            if (!IsLoose(loose) || !_transform.InRange(uid, loose, PickupReach) || !WearClothes(uid, loose))
+                NoteFailed(uid, loose);
+            return VisitorStep.Done;
         }
 
-        if (needs.Machine is not { } machine || !Exists(machine) || !TryComp<VendingMachineComponent>(machine, out var vend))
-        {
-            ClearTrip(uid, visitor, social);
-            return false;
-        }
+        if (needs.Machine is not { } machine)
+            return VisitorStep.Failed;
 
-        if (needs.Vended)
-        {
-            if (needs.WantedItem != null && TryFindLoose(machine, needs.WantedItem, out var bought))
-            {
-                if (_transform.InRange(uid, bought, 2.8f))
-                {
-                    _inventory.TryPickupLoose(uid, bought);
-                    if (WearClothes(uid, bought))
-                    {
-                        FinishClothes(uid, visitor, needs, social);
-                        return true;
-                    }
-                }
+        var step = Vend(uid, needs, machine, vend => TryChooseUniform(uid, machine, vend, out var id) ? id : null, out var bought);
+        if (step == VisitorStep.Running)
+            return step;
 
-                if (_timing.CurTime > needs.WaitUntil)
-                    return FailClothes(uid, visitor, needs, social, machine, "empty");
-
-                visitor.TravelTarget = Transform(bought).Coordinates;
-                WriteNeedTarget(uid, visitor.TravelTarget.Value);
-                _visitors.SyncVisitor(uid);
-                return true;
-            }
-
-            if (_timing.CurTime > needs.WaitUntil)
-                return FailClothes(uid, visitor, needs, social, machine, "empty");
-
-            visitor.TravelTarget = null;
-            _visitors.SyncVisitor(uid);
-            return true;
-        }
-
-        if (_timing.CurTime >= needs.ClothesTripUntil)
-            return FailClothes(uid, visitor, needs, social, machine, "blocked");
-
-        if (!_transform.InRange(uid, machine, 2.8f))
-        {
-            WalkToClothes(uid, visitor, Transform(machine).Coordinates);
-            return true;
-        }
-
-        visitor.TravelTarget = null;
-        _visitors.SyncVisitor(uid);
-        if (!_power.IsPowered(machine) || vend.Broken)
-            return FailClothes(uid, visitor, needs, social, machine, "off");
-
-        if (!_access.IsAllowed(uid, machine))
-            return FailClothes(uid, visitor, needs, social, machine, "denied");
-
-        if (vend.Ejecting || vend.Denying)
-            return true;
-
-        if (!TryChooseUniform(uid, machine, vend, out var itemId))
-            return FailClothes(uid, visitor, needs, social, machine, "empty");
-
-        needs.WantedItem = itemId;
-        needs.Vended = true;
-        needs.WaitUntil = _timing.CurTime + vend.EjectDelay + TimeSpan.FromSeconds(8);
-        _vending.AuthorizedVend(machine, uid, InventoryType.Regular, itemId, vend);
-        Log.Info($"visitor {ToPrettyString(uid)} bought {itemId} from {ToPrettyString(machine)} credits={needs.Credits}");
-        return true;
-    }
-
-    private void WalkToClothes(EntityUid uid, StationVisitorComponent visitor, EntityCoordinates goal)
-    {
-        KeepTravel(uid, visitor, goal);
-        WriteNeedTarget(uid, goal);
-        if (visitor.SyncedTravel is { } synced
-            && !_transform.InRange(Transform(uid).Coordinates, synced, 1.3f)
-            && TryComp<HTNComponent>(uid, out var htn)
-            && !htn.Blackboard.TryGetValue<EntityCoordinates>("VisitorMoveTarget", out _, EntityManager))
-        {
-            htn.Blackboard.SetValue("VisitorMoveTarget", synced);
-            _htn.Replan(htn);
-        }
-
-        _visitors.SyncVisitor(uid);
-    }
-
-    private bool FailClothes(EntityUid uid, StationVisitorComponent visitor, StationVisitorNeedsComponent needs, StationVisitorSocialComponent social, EntityUid machine, string reason)
-    {
-        FailMachine(uid, visitor, needs, social, machine, reason);
-        needs.FailedMachines[machine] = _timing.CurTime + TimeSpan.FromMinutes(2);
-        needs.NextClothesSearch = _timing.CurTime + TimeSpan.FromSeconds(4);
-        return false;
-    }
-
-    private void FinishClothes(EntityUid uid, StationVisitorComponent visitor, StationVisitorNeedsComponent needs, StationVisitorSocialComponent social)
-    {
-        if (needs.Choice == StationVisitorChoice.Clothes)
-            ClearTrip(uid, visitor, social);
-
-        needs.UndressedSince = TimeSpan.Zero;
-        needs.ClothesPassive = false;
-        needs.NextClothesSearch = TimeSpan.Zero;
-        _visitors.SyncVisitor(uid);
+        if (bought != null)
+            needs.ClothesItem = bought;
+        else
+            FailMachine(uid, needs, machine, TimeSpan.FromMinutes(2));
+        return VisitorStep.Done;
     }
 
     private bool WearClothes(EntityUid uid, EntityUid item)
@@ -271,7 +138,7 @@ public sealed partial class StationVisitorNeedsSystem
             && _worn.TryEquip(uid, item, slot, silent: true, force: true);
     }
 
-    private bool IsLoose(EntityUid item)
+    public bool IsLoose(EntityUid item)
     {
         if (TerminatingOrDeleted(item) || _containers.IsEntityOrParentInContainer(item))
             return false;
@@ -354,10 +221,9 @@ public sealed partial class StationVisitorNeedsSystem
         return false;
     }
 
-    private bool TryPickClothesVendor(EntityUid uid, StationVisitorNeedsComponent needs, TransformComponent xform, out EntityUid machine, out string itemId)
+    private bool TryPickClothesVendor(EntityUid uid, StationVisitorNeedsComponent needs, TransformComponent xform, out EntityUid machine)
     {
         machine = default;
-        itemId = string.Empty;
         var station = _stations.GetOwningStation(uid, xform);
         var best = float.MaxValue;
         var found = false;
@@ -390,7 +256,6 @@ public sealed partial class StationVisitorNeedsSystem
 
             best = dist;
             machine = vendUid;
-            itemId = chosen;
             found = true;
         }
 

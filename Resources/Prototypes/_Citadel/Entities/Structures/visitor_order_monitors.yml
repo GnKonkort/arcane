@@ -1,0 +1,68 @@
+- type: entity
+  parent: BaseWallmountMachine
+  id: VisitorOrderMonitor
+  name: order monitor
+  description: Visitors order food and drinks here. The orders show up on the monitors of the cook and the bartender.
+  components:
+  - type: Sprite
+    sprite: _Citadel/Structures/visitor_order_monitor.rsi
+    layers:
+    - state: base
+    - state: screen
+      shader: unshaded
+      map: [ "enum.PowerDeviceVisualLayers.Powered" ]
+  - type: Appearance
+  - type: GenericVisualizer
+    visuals:
+      enum.PowerDeviceVisuals.Powered:
+        enum.PowerDeviceVisualLayers.Powered:
+          True: { visible: true }
+          False: { visible: false }
+  - type: WallMount
+  - type: VisitorOrderMonitor
+  - type: Transform
+    anchored: true
+
+- type: entity
+  parent: BaseWallmountMetallic
+  id: BaseVisitorOrderList
+  abstract: true
+  components:
+  - type: WallMount
+  - type: ActivatableUI
+    key: enum.VisitorOrderUiKey.Key
+  - type: UserInterface
+    interfaces:
+      enum.VisitorOrderUiKey.Key:
+        type: VisitorOrderBoundUserInterface
+  - type: Transform
+    anchored: true
+
+- type: entity
+  parent: BaseVisitorOrderList
+  id: CookOrderMonitor
+  name: cook monitor
+  description: Lists every dish the visitors of the station have ordered. Prints recipes.
+  components:
+  - type: Sprite
+    sprite: _Citadel/Structures/cook_order_monitor.rsi
+    layers:
+    - state: base
+    - state: screen
+      shader: unshaded
+  - type: VisitorOrderList
+
+- type: entity
+  parent: BaseVisitorOrderList
+  id: BartenderOrderMonitor
+  name: bartender monitor
+  description: Lists every drink the visitors of the station have ordered. Prints recipes.
+  components:
+  - type: Sprite
+    sprite: _Citadel/Structures/bartender_order_monitor.rsi
+    layers:
+    - state: base
+    - state: screen
+      shader: unshaded
+  - type: VisitorOrderList
+    drinks: true

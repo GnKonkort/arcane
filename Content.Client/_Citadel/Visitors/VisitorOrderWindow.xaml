@@ -1,0 +1,19 @@
+<controls:FancyWindow xmlns="https://spacestation14.io"
+                      xmlns:controls="clr-namespace:Content.Client.UserInterface.Controls"
+                      xmlns:gfx="clr-namespace:Robust.Client.Graphics;assembly=Robust.Client"
+                      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                      x:Class="Content.Client._Citadel.Visitors.VisitorOrderWindow"
+                      MinSize="320 400"
+                      SetSize="360 560">
+    <BoxContainer Orientation="Vertical" Margin="10" SeparationOverride="8">
+        <PanelContainer HorizontalExpand="True">
+            <PanelContainer.PanelOverride>
+                <gfx:StyleBoxFlat BackgroundColor="#1C2228" BorderColor="#3D4852" BorderThickness="1" />
+            </PanelContainer.PanelOverride>
+            <Label Name="CountLabel" Margin="10 6" />
+        </PanelContainer>
+        <ScrollContainer VerticalExpand="True" HorizontalExpand="True" HScrollEnabled="False">
+            <BoxContainer Name="OrderList" Orientation="Vertical" SeparationOverride="6" HorizontalExpand="True" />
+        </ScrollContainer>
+    </BoxContainer>
+</controls:FancyWindow>

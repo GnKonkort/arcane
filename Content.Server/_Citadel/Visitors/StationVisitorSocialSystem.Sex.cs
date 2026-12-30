@@ -1,10 +1,8 @@
 using System.Threading;
 using System.Threading.Tasks;
 using Content.Goobstation.Shared.Vehicles;
-using Content.Server._Arcane.NpcSleep;
 using Content.Server._Citadel.NPC;
 using Content.Server.Atmos.EntitySystems;
-using Content.Server.NPC.HTN;
 using Content.Server.NPC.Pathfinding;
 using Content.Shared._Arcane.ERP;
 using Content.Shared._Citadel.Visitors;
@@ -26,7 +24,6 @@ public sealed partial class StationVisitorSocialSystem
 {
     private const float SexArriveRange = 1.1f;
     private const float SexMoveRange = 0.7f;
-    private const float SexUsualMoveRange = 1.2f;
     private const int SexSearchTries = 10;
     private static readonly TimeSpan SexWalkTimeout = TimeSpan.FromSeconds(45);
 
@@ -80,14 +77,14 @@ public sealed partial class StationVisitorSocialSystem
         if (!_personality.IsPrivate(uid, _transform.ToMapCoordinates(spot), partner))
             return false;
 
-        BeginSex(uid, visitor, social, partner, partnerSocial);
+        BeginSex(uid, visitor, social, partner, partnerSocial, "room");
         if (social.SexPhase == StationVisitorSexPhase.None)
             return false;
 
         _spotSearches.Remove(uid);
         _spotSearches.Remove(partner);
-        BeginWalk(uid, visitor, social, spot);
-        BeginWalk(partner, other, partnerSocial, spot);
+        BeginWalk(social, spot);
+        BeginWalk(partnerSocial, spot);
         return true;
     }
 
@@ -168,7 +165,7 @@ public sealed partial class StationVisitorSocialSystem
 
     private void PrepareWalker(EntityUid uid, StationVisitorComponent visitor, StationVisitorSocialComponent social, EntityUid partner, TimeSpan deadline)
     {
-        _needs.AbandonTrip(uid);
+        _needs.AbandonTrip(uid, false);
         _mind.ReleaseForSex(uid);
         social.PersonalityTarget = null;
         social.FleeUntil = TimeSpan.Zero;
@@ -189,9 +186,7 @@ public sealed partial class StationVisitorSocialSystem
         social.SexPhase = StationVisitorSexPhase.Searching;
         social.SexSpot = null;
         social.SexArrived = false;
-        social.SexSyncAt = TimeSpan.Zero;
         social.BusyUntil = deadline;
-        HaltWalker(uid);
         _visitors.SyncVisitor(uid);
     }
 
@@ -223,13 +218,13 @@ public sealed partial class StationVisitorSocialSystem
                 }
 
                 if (_spotSearches.TryGetValue(uid, out var search))
-                    UpdateSpotSearch(uid, visitor, social, partner, other, partnerSocial, search);
+                    UpdateSpotSearch(uid, social, partner, partnerSocial, search);
                 else if (!_spotSearches.ContainsKey(partner))
                     AbortSex(uid, social);
                 return;
 
             case StationVisitorSexPhase.Walking:
-                if (UpdateWalker(uid, visitor, social, xform) && partnerSocial.SexArrived)
+                if (UpdateArrival(uid, social, xform) && partnerSocial.SexArrived)
                 {
                     if (_interaction.InRangeUnobstructed(uid, partner, 1.8f))
                     {
@@ -240,12 +235,11 @@ public sealed partial class StationVisitorSocialSystem
                         }
 
                         // Somebody came into view while the pair was walking, so they look for another place.
-                        foreach (var (walker, state) in new[] { (uid, social), (partner, partnerSocial) })
+                        foreach (var state in new[] { social, partnerSocial })
                         {
                             state.SexPhase = StationVisitorSexPhase.Searching;
                             state.SexSpot = null;
                             state.SexArrived = false;
-                            HaltWalker(walker);
                         }
 
                         visitor.TravelTarget = null;
@@ -260,7 +254,7 @@ public sealed partial class StationVisitorSocialSystem
 
                 if (_timing.CurTime >= social.BusyUntil)
                 {
-                    Speak((uid, visitor), Loc.GetString("station-visitor-sex-give-up"));
+                    _speech.SayIntimate(uid, partner, "give-up");
                     AbortSex(uid, social);
                 }
 
@@ -269,6 +263,8 @@ public sealed partial class StationVisitorSocialSystem
             case StationVisitorSexPhase.Together:
                 if (_timing.CurTime >= social.BusyUntil)
                 {
+                    _speech.BeginAfter(uid, partner);
+                    _speech.BeginAfter(partner, uid);
                     AbortSex(uid, social);
                     return;
                 }
@@ -276,7 +272,6 @@ public sealed partial class StationVisitorSocialSystem
                 if (HeldByOther(uid, social))
                     return;
 
-                HaltWalker(uid);
                 if (_timing.CurTime < social.NextLine)
                     return;
 
@@ -287,64 +282,17 @@ public sealed partial class StationVisitorSocialSystem
         }
     }
 
-    private bool UpdateWalker(EntityUid uid, StationVisitorComponent visitor, StationVisitorSocialComponent social, TransformComponent xform)
+    /// <summary>
+    /// The walk itself is the SexWalk drive. This only notes that the visitor reached the spot.
+    /// </summary>
+    private bool UpdateArrival(EntityUid uid, StationVisitorSocialComponent social, TransformComponent xform)
     {
-        if (social.SexSpot is not { } spot)
+        if (social.SexSpot is not { } spot || HeldByOther(uid, social))
             return false;
 
-        if (HeldByOther(uid, social))
-            return false;
-
-        var near = xform.Coordinates.TryDistance(EntityManager, spot, out var dist)
-            && (dist <= SexArriveRange || (social.SexArrived && dist <= SexArriveRange + 0.6f));
-        if (near)
-        {
-            if (!social.SexArrived || visitor.TravelTarget != null || (TryComp<HTNComponent>(uid, out var awake) && awake.Enabled))
-            {
-                social.SexArrived = true;
-                visitor.TravelTarget = null;
-                HaltWalker(uid);
-                _visitors.SyncVisitor(uid);
-            }
-
-            return true;
-        }
-
-        if (!TryComp<HTNComponent>(uid, out var htn) || HasComp<NpcSleepingComponent>(uid))
-            return false;
-
-        var lost = social.SexArrived
-            || !Nullable.Equals(visitor.TravelTarget, spot)
-            || !htn.Enabled
-            || !htn.Blackboard.TryGetValue<EntityCoordinates>("VisitorMoveTarget", out var published, EntityManager)
-            || !published.Equals(spot);
-
-        if (!lost || _timing.CurTime < social.SexSyncAt)
-            return false;
-
-        // MoveToOperator drops the key when its move ends, and an unchanged target is not republished.
-        social.SexSyncAt = _timing.CurTime + TimeSpan.FromSeconds(0.5);
-        DriveWalker(uid, visitor, social, htn, spot);
-        return false;
-    }
-
-    private void DriveWalker(EntityUid uid, StationVisitorComponent visitor, StationVisitorSocialComponent social, HTNComponent htn, EntityCoordinates spot)
-    {
-        social.SexArrived = false;
-        visitor.TravelTarget = spot;
-        visitor.RouteChecked = spot;
-        visitor.RouteReady = true;
-        htn.Enabled = true;
-        htn.Blackboard.SetValue("MovementRange", SexMoveRange);
-        htn.Blackboard.SetValue("VisitorMoveTarget", spot);
-        visitor.BlackboardReady = false;
-        _visitors.SyncVisitor(uid);
-    }
-
-    private void HaltWalker(EntityUid uid)
-    {
-        if (TryComp<HTNComponent>(uid, out var htn))
-            htn.Enabled = true;
+        var range = social.SexArrived ? SexArriveRange + 0.6f : SexArriveRange;
+        social.SexArrived = xform.Coordinates.TryDistance(EntityManager, spot, out var dist) && dist <= range;
+        return social.SexArrived;
     }
 
     private void StartTogether(EntityUid uid, StationVisitorSocialComponent social, EntityUid partner, StationVisitorSocialComponent partnerSocial)
@@ -383,30 +331,21 @@ public sealed partial class StationVisitorSocialSystem
         if (social.SexPhase == StationVisitorSexPhase.None)
             return;
 
+        _speech.PartPair(uid);
         social.SexPhase = StationVisitorSexPhase.None;
         social.SexSpot = null;
         social.SexArrived = false;
-        social.SexSyncAt = TimeSpan.Zero;
-        if (TryComp<HTNComponent>(uid, out var htn))
-        {
-            htn.Blackboard.SetValue("MovementRange", SexUsualMoveRange);
-            htn.Enabled = true;
-        }
-
         if (TryComp<StationVisitorComponent>(uid, out var visitor))
         {
             visitor.TravelTarget = null;
-            visitor.BlackboardReady = false;
             visitor.NextDestination = _timing.CurTime + TimeSpan.FromSeconds(_random.NextFloat(5f, 15f));
         }
     }
 
     private void UpdateSpotSearch(
         EntityUid uid,
-        StationVisitorComponent visitor,
         StationVisitorSocialComponent social,
         EntityUid partner,
-        StationVisitorComponent other,
         StationVisitorSocialComponent partnerSocial,
         SpotSearch search)
     {
@@ -438,8 +377,8 @@ public sealed partial class StationVisitorSocialSystem
             else if (search.Stage == SpotStage.Partner && PathLength(path) <= 28f && _personality.IsPrivate(uid, _transform.ToMapCoordinates(search.Spot), partner))
             {
                 _spotSearches.Remove(uid);
-                BeginWalk(uid, visitor, social, search.Spot);
-                BeginWalk(partner, other, partnerSocial, search.Spot);
+                BeginWalk(social, search.Spot);
+                BeginWalk(partnerSocial, search.Spot);
                 return;
             }
         }
@@ -448,8 +387,8 @@ public sealed partial class StationVisitorSocialSystem
             && _personality.IsPrivate(uid, _transform.ToMapCoordinates(search.Spot), partner))
         {
             _spotSearches.Remove(uid);
-            BeginWalk(uid, visitor, social, search.Spot);
-            BeginWalk(partner, other, partnerSocial, search.Spot);
+            BeginWalk(social, search.Spot);
+            BeginWalk(partnerSocial, search.Spot);
             return;
         }
 
@@ -463,16 +402,11 @@ public sealed partial class StationVisitorSocialSystem
         NextSpotCandidate(uid, search);
     }
 
-    private void BeginWalk(EntityUid uid, StationVisitorComponent visitor, StationVisitorSocialComponent social, EntityCoordinates spot)
+    private static void BeginWalk(StationVisitorSocialComponent social, EntityCoordinates spot)
     {
         social.SexSpot = spot;
         social.SexPhase = StationVisitorSexPhase.Walking;
         social.SexArrived = false;
-        social.SexSyncAt = _timing.CurTime + TimeSpan.FromSeconds(0.5);
-        if (HeldByOther(uid, social) || !TryComp<HTNComponent>(uid, out var htn) || HasComp<NpcSleepingComponent>(uid))
-            return;
-
-        DriveWalker(uid, visitor, social, htn, spot);
     }
 
     private void NextSpotCandidate(EntityUid uid, SpotSearch search)

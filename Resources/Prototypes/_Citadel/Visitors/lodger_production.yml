@@ -1,0 +1,9 @@
+- type: lodgerProductionList
+  id: LodgerProductionTools
+  items:
+  - Multitool
+  - Wrench
+  - Crowbar
+  - Welder
+  - Wirecutter
+  - Screwdriver

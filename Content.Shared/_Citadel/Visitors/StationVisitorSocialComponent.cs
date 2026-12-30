@@ -123,6 +123,11 @@ public sealed partial class StationVisitorSocialComponent : Component
 
     public bool WatchStay;
 
+    /// <summary>
+    /// Someone the visitor stopped watching and now steps away from.
+    /// </summary>
+    public EntityUid? WalkAwayFrom;
+
     [DataField]
     public TimeSpan HoldUntil;
 
@@ -140,8 +145,6 @@ public sealed partial class StationVisitorSocialComponent : Component
     public EntityCoordinates? SexSpot;
 
     public bool SexArrived;
-
-    public TimeSpan SexSyncAt;
 
     /// <summary>
     /// Slot each stored item was taken from.

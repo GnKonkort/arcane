@@ -5,11 +5,7 @@ namespace Content.Shared._Citadel.Visitors;
 public enum StationVisitorActivity : byte
 {
     None,
-    WaitingOrder,
     Reading,
-    Sheltering,
-    SeekingHelp,
-    Dressing,
     Arriving,
 }
 
@@ -33,9 +29,6 @@ public sealed partial class StationVisitorMindComponent : Component
 
     [DataField]
     public TimeSpan NextReact;
-
-    [DataField]
-    public TimeSpan NextComplain;
 
     [DataField]
     public TimeSpan NextPuddle;
@@ -84,7 +77,4 @@ public sealed partial class StationVisitorMindComponent : Component
 
     [DataField]
     public Dictionary<string, string> Memories = new();
-
-    [DataField]
-    public EntityCoordinates? HelpTarget;
 }

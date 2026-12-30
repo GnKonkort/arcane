@@ -4,8 +4,14 @@ namespace Content.Shared._Citadel.Visitors;
 public sealed partial class LodgerComponent : Component
 {
     public EntityUid Monitor;
-    public List<string> Tasks = new();
+    public List<LodgerTask> Tasks = new();
+    public TimeSpan MovedIn;
     public TimeSpan NextTask;
-    public TimeSpan NextIdle;
+    public TimeSpan NextStore;
     public TimeSpan NextInvite;
+
+    /// <summary>
+    /// The lodger is out for a walk and does not go home before this.
+    /// </summary>
+    public TimeSpan AwayUntil;
 }

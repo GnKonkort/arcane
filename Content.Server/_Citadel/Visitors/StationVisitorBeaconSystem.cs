@@ -1,17 +1,12 @@
 using Content.Server._Citadel.NPC;
 using Content.Shared._Citadel.Visitors;
-using Content.Shared.Access.Components;
-using Content.Shared.Access.Systems;
 using Content.Shared.Damage.Components;
-using Content.Shared.Humanoid;
-using Content.Shared.Mobs.Systems;
-using Content.Shared.Nutrition.Components;
-using Content.Shared.Nutrition.EntitySystems;
+using Content.Shared.Examine;
 using Content.Shared.Paper;
 using Content.Shared.Pinpointer;
 using Content.Shared.Station;
 using Robust.Shared.Containers;
-using Robust.Shared.Map;
+using Robust.Shared.Prototypes;
 using Robust.Shared.Timing;
 
 namespace Content.Server._Citadel.Visitors;
@@ -23,8 +18,11 @@ public sealed partial class StationVisitorBeaconSystem : EntitySystem
 {
     private static readonly TimeSpan HelpWait = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan AvoidTime = TimeSpan.FromMinutes(5);
-    private const float ArriveRange = 2.2f;
+    private static readonly TimeSpan MealWait = TimeSpan.FromSeconds(75);
     private const float HelpRange = 8f;
+
+    // A beacon with an explicit purpose wins over one that only has a matching default name.
+    private const float UnnamedPenalty = 1_000_000f;
 
     [Dependency] private readonly IGameTiming _timing = default!;
     [Dependency] private readonly SharedStationSystem _stations = default!;
@@ -32,15 +30,39 @@ public sealed partial class StationVisitorBeaconSystem : EntitySystem
     [Dependency] private readonly EntityLookupSystem _lookup = default!;
     [Dependency] private readonly SharedContainerSystem _containers = default!;
     [Dependency] private readonly NpcInventorySystem _inventory = default!;
-    [Dependency] private readonly IngestionSystem _ingest = default!;
-    [Dependency] private readonly HungerSystem _hunger = default!;
-    [Dependency] private readonly SharedIdCardSystem _idCard = default!;
-    [Dependency] private readonly MobStateSystem _mobState = default!;
     [Dependency] private readonly StationVisitorSystem _visitors = default!;
+    [Dependency] private readonly StationVisitorMindSystem _mind = default!;
+    [Dependency] private readonly StationVisitorSpeechSystem _speech = default!;
+    [Dependency] private readonly ExamineSystemShared _examine = default!;
+    [Dependency] private readonly IPrototypeManager _proto = default!;
+
+    private static readonly StationVisitorBeaconPurpose[] NamedPlaces =
+    [
+        StationVisitorBeaconPurpose.Bar,
+        StationVisitorBeaconPurpose.Cafeteria,
+        StationVisitorBeaconPurpose.Library,
+        StationVisitorBeaconPurpose.Dorm,
+        StationVisitorBeaconPurpose.Medical,
+        StationVisitorBeaconPurpose.Corridor,
+    ];
+
+    private static readonly string[] OldWanderTexts =
+    [
+        "station-beacon-service",
+        "station-beacon-kitchen",
+        "station-beacon-bar",
+        "station-beacon-botany",
+        "station-beacon-janitor",
+        "station-beacon-library",
+        "station-beacon-chapel",
+        "station-beacon-theater",
+        "station-beacon-dorms",
+    ];
 
     public override void Initialize()
     {
         SubscribeLocalEvent<ConfigurableNavMapBeaconComponent, ComponentStartup>(OnBeaconStartup);
+        SubscribeLocalEvent<StationVisitorBeaconComponent, MapInitEvent>(OnBeaconMapInit);
         Subs.BuiEvents<ConfigurableNavMapBeaconComponent>(NavMapBeaconUiKey.Key, subs =>
         {
             subs.Event<StationVisitorBeaconPurposeMessage>(OnPurpose);
@@ -50,6 +72,59 @@ public sealed partial class StationVisitorBeaconSystem : EntitySystem
     private void OnBeaconStartup(Entity<ConfigurableNavMapBeaconComponent> ent, ref ComponentStartup args)
     {
         EnsureComp<StationVisitorBeaconComponent>(ent);
+    }
+
+    private void OnBeaconMapInit(Entity<StationVisitorBeaconComponent> ent, ref MapInitEvent args)
+    {
+        if (ent.Comp.Purpose != StationVisitorBeaconPurpose.None || !IsOldWanderBeacon(ent))
+            return;
+
+        ent.Comp.Purpose = StationVisitorBeaconPurpose.Service;
+        Dirty(ent);
+    }
+
+    /// <summary>
+    /// Places a visitor may drop by without a reason. Corridor beacons are picked separately.
+    /// </summary>
+    public bool IsWanderDestination(EntityUid beacon)
+    {
+        return TryComp<StationVisitorBeaconComponent>(beacon, out var purpose)
+            && purpose.Purpose is StationVisitorBeaconPurpose.Service
+                or StationVisitorBeaconPurpose.Cafeteria
+                or StationVisitorBeaconPurpose.Bar
+                or StationVisitorBeaconPurpose.Library
+                or StationVisitorBeaconPurpose.Dorm;
+    }
+
+    private bool IsOldWanderBeacon(EntityUid beacon)
+    {
+        if (TryComp<NavMapBeaconComponent>(beacon, out var nav)
+            && nav.DefaultText != null
+            && OldWanderTexts.Contains(nav.DefaultText.Value))
+            return true;
+
+        var proto = MetaData(beacon).EntityPrototype;
+        return proto != null && HasParent(proto, "DefaultStationBeaconService");
+    }
+
+    private bool HasParent(EntityPrototype proto, string parent)
+    {
+        if (proto.ID == parent)
+            return true;
+
+        if (proto.Parents == null)
+            return false;
+
+        foreach (var id in proto.Parents)
+        {
+            if (id == parent)
+                return true;
+
+            if (_proto.TryIndex(id, out EntityPrototype? next) && HasParent(next, parent))
+                return true;
+        }
+
+        return false;
     }
 
     private void OnPurpose(Entity<ConfigurableNavMapBeaconComponent> ent, ref StationVisitorBeaconPurposeMessage args)
@@ -65,11 +140,6 @@ public sealed partial class StationVisitorBeaconSystem : EntitySystem
         Dirty(ent.Owner, beacon);
     }
 
-    public bool IsOnTrip(EntityUid visitor)
-    {
-        return TryComp<StationVisitorBeaconTripComponent>(visitor, out var trip) && trip.Beacon != null;
-    }
-
     public bool IsAvoided(EntityUid visitor, EntityUid beacon)
     {
         return TryComp<StationVisitorBeaconTripComponent>(visitor, out var trip)
@@ -77,83 +147,75 @@ public sealed partial class StationVisitorBeaconSystem : EntitySystem
             && until > _timing.CurTime;
     }
 
-    public bool WantsBeaconBranch(EntityUid uid)
+    public void Avoid(EntityUid visitor, EntityUid beacon)
     {
-        if (!TryComp<StationVisitorComponent>(uid, out var visitor) || visitor.Leaving || visitor.FollowTarget != null)
+        EnsureComp<StationVisitorBeaconTripComponent>(visitor).AvoidUntil[beacon] = _timing.CurTime + AvoidTime;
+    }
+
+    /// <summary>
+    /// Maps made before purposes existed only have default names, so a kitchen beacon there still feeds and a medbay beacon still heals.
+    /// </summary>
+    private static bool ServesByName(StationVisitorBeaconComponent beacon, NavMapBeaconComponent nav, StationVisitorBeaconPurpose purpose)
+    {
+        if (beacon.Purpose is not (StationVisitorBeaconPurpose.None or StationVisitorBeaconPurpose.Service))
             return false;
 
-        if (IsOnTrip(uid))
-            return true;
-
-        return TryChoosePurpose(uid, visitor, out _);
+        return nav.DefaultText?.ToString() switch
+        {
+            "station-beacon-kitchen" => purpose == StationVisitorBeaconPurpose.Cafeteria,
+            "station-beacon-bar" => purpose == StationVisitorBeaconPurpose.Bar,
+            "station-beacon-library" => purpose == StationVisitorBeaconPurpose.Library,
+            "station-beacon-medbay" or "station-beacon-medical" => purpose == StationVisitorBeaconPurpose.Medical,
+            _ => false,
+        };
     }
 
-    private bool TryHelp(EntityUid uid, StationVisitorComponent visitor, StationVisitorBeaconTripComponent trip, TransformComponent xform, EntityUid beacon)
+    /// <summary>
+    /// True when the beacon marks this kind of place. A name asks for the exact default beacon as well.
+    /// </summary>
+    public bool Serves(EntityUid beacon, StationVisitorBeaconPurpose purpose, string? name = null)
     {
-        switch (trip.Purpose)
-        {
-            case StationVisitorBeaconPurpose.Cafeteria:
-                return TryEatNearby(uid, drink: false);
-            case StationVisitorBeaconPurpose.Bar:
-                return TryEatNearby(uid, drink: true);
-            case StationVisitorBeaconPurpose.Library:
-                return TryReadNearby(uid, visitor, xform, beacon);
-            case StationVisitorBeaconPurpose.HopDesk:
-                return FindHeadOfPersonnel(uid, xform) != null || visitor.Completed;
-            case StationVisitorBeaconPurpose.RndDesk:
-                return visitor.Completed || HasWantedProduct(uid, visitor);
-            case StationVisitorBeaconPurpose.Medical:
-                return visitor.Completed
-                    || (TryComp<DamageableComponent>(uid, out var damage) && damage.TotalDamage.Float() < trip.DamageOnArrival - 0.5f);
-            default:
-                return true;
-        }
+        if (!TryComp<StationVisitorBeaconComponent>(beacon, out var visitorBeacon) || !TryComp<NavMapBeaconComponent>(beacon, out var nav))
+            return false;
+
+        if (name != null && nav.DefaultText?.ToString() != name)
+            return false;
+
+        return visitorBeacon.Purpose == purpose || ServesByName(visitorBeacon, nav, purpose);
     }
 
-    private bool TryChoosePurpose(EntityUid uid, StationVisitorComponent visitor, out StationVisitorBeaconPurpose purpose)
+    /// <summary>
+    /// The kind of place around the visitor, told by the nearest marked beacon it can see.
+    /// </summary>
+    public StationVisitorBeaconPurpose PlaceAt(EntityUid uid, float range)
     {
-        purpose = StationVisitorBeaconPurpose.None;
-
-        if (visitor.Need == StationVisitorNeed.Medicine && !visitor.Completed)
+        var xform = Transform(uid);
+        var place = StationVisitorBeaconPurpose.None;
+        var best = range;
+        var query = EntityQueryEnumerator<StationVisitorBeaconComponent, NavMapBeaconComponent, TransformComponent>();
+        while (query.MoveNext(out var beacon, out var purpose, out var nav, out var beaconXform))
         {
-            purpose = StationVisitorBeaconPurpose.Medical;
-            return true;
+            if (!nav.Enabled
+                || beaconXform.GridUid != xform.GridUid
+                || !xform.Coordinates.TryDistance(EntityManager, beaconXform.Coordinates, out var distance)
+                || distance >= best
+                || Array.Find(NamedPlaces, kind => purpose.Purpose == kind || ServesByName(purpose, nav, kind)) is not (not StationVisitorBeaconPurpose.None and var found)
+                || !_examine.InRangeUnOccluded(uid, beacon, range))
+                continue;
+
+            best = distance;
+            place = found;
         }
 
-        if (visitor.Task == StationVisitorTask.Write && !visitor.Completed)
-        {
-            purpose = StationVisitorBeaconPurpose.HopDesk;
-            return true;
-        }
+        return place;
+    }
 
-        if (visitor.Task == StationVisitorTask.Produce && !visitor.Completed)
-        {
-            purpose = StationVisitorBeaconPurpose.RndDesk;
-            return true;
-        }
-
-        if (WantsFood(uid))
-        {
-            purpose = StationVisitorBeaconPurpose.Cafeteria;
-            return true;
-        }
-
-        if (WantsDrink(uid))
-        {
-            purpose = StationVisitorBeaconPurpose.Bar;
-            return true;
-        }
-
-        if (TryComp<StationVisitorSocialComponent>(uid, out var social)
-            && (StationVisitorPersonality.Has(social.Traits, StationVisitorTrait.Bookworm) || social.Character == StationVisitorCharacter.Shy)
-            && TryComp<StationVisitorMindComponent>(uid, out var mind)
-            && _timing.CurTime >= mind.NextReading)
-        {
-            purpose = StationVisitorBeaconPurpose.Library;
-            return true;
-        }
-
-        return false;
+    /// <summary>
+    /// The nearest beacon that serves this purpose and did not fail recently.
+    /// </summary>
+    public bool TryFindPlace(EntityUid uid, StationVisitorBeaconPurpose purpose, out EntityUid beacon)
+    {
+        return TryFindBeacon(uid, Transform(uid), purpose, out beacon);
     }
 
     private bool TryFindBeacon(EntityUid uid, TransformComponent xform, StationVisitorBeaconPurpose purpose, out EntityUid beacon)
@@ -165,7 +227,8 @@ public sealed partial class StationVisitorBeaconSystem : EntitySystem
         var query = EntityQueryEnumerator<StationVisitorBeaconComponent, NavMapBeaconComponent, TransformComponent>();
         while (query.MoveNext(out var other, out var visitorBeacon, out var nav, out var beaconXform))
         {
-            if (visitorBeacon.Purpose != purpose || !nav.Enabled || beaconXform.MapID != xform.MapID)
+            var named = visitorBeacon.Purpose == purpose;
+            if (!named && !ServesByName(visitorBeacon, nav, purpose) || !nav.Enabled || beaconXform.MapID != xform.MapID)
                 continue;
 
             if (station != null && _stations.GetOwningStation(other, beaconXform) != station)
@@ -176,6 +239,8 @@ public sealed partial class StationVisitorBeaconSystem : EntitySystem
 
             var delta = _transform.GetWorldPosition(beaconXform) - _transform.GetWorldPosition(xform);
             var dist = delta.LengthSquared();
+            if (!named)
+                dist += UnnamedPenalty;
             if (dist >= best)
                 continue;
 
@@ -187,73 +252,22 @@ public sealed partial class StationVisitorBeaconSystem : EntitySystem
         return found;
     }
 
-    private bool TryEatNearby(EntityUid uid, bool drink)
-    {
-        foreach (var item in _lookup.GetEntitiesInRange<EdibleComponent>(Transform(uid).Coordinates, 2.5f, LookupFlags.Uncontained))
-        {
-            var isDrink = item.Comp.Edible == IngestionSystem.Drink;
-            if (isDrink != drink)
-                continue;
-
-            if (!_inventory.TryPickupLoose(uid, item.Owner))
-                continue;
-
-            if (_inventory.TryBringToHand(uid, item.Owner) && _ingest.TryIngest(uid, item.Owner))
-                return true;
-        }
-
-        return false;
-    }
-
-    private bool TryReadNearby(EntityUid uid, StationVisitorComponent visitor, TransformComponent xform, EntityUid beacon)
-    {
-        if (!TryComp<StationVisitorMindComponent>(uid, out var mind))
-            return false;
-
-        EntityUid? book = FindLooseBook(xform);
-        if (book == null)
-        {
-            if (!TryGetShelf(beacon, out var shelf))
-                return false;
-
-            if (!_transform.InRange(uid, shelf, 1.8f))
-            {
-                Steer(uid, visitor, Transform(uid), Transform(shelf).Coordinates);
-                return false;
-            }
-
-            book = TakeShelfBook(shelf);
-        }
-
-        if (book == null)
-            return false;
-
-        if (!_transform.InRange(uid, book.Value, 1.8f))
-        {
-            Steer(uid, visitor, Transform(uid), Transform(book.Value).Coordinates);
-            return false;
-        }
-
-        if (!_inventory.IsHolding(uid, book.Value) && !_inventory.TryPickupLoose(uid, book.Value))
-            return false;
-
-        mind.Activity = StationVisitorActivity.Reading;
-        mind.ActivityUntil = _timing.CurTime + TimeSpan.FromSeconds(28);
-        mind.NextReading = mind.ActivityUntil + TimeSpan.FromMinutes(2);
-        visitor.TravelTarget = null;
-        _visitors.SyncVisitor(uid);
-        return true;
-    }
-
     private EntityUid? FindLooseBook(TransformComponent xform)
     {
+        EntityUid? book = null;
+        var best = float.MaxValue;
         foreach (var paper in _lookup.GetEntitiesInRange<PaperComponent>(xform.Coordinates, HelpRange, LookupFlags.Uncontained))
         {
-            if (HasBookTag(paper.Owner))
-                return paper.Owner;
+            if (!HasBookTag(paper.Owner)
+                || !xform.Coordinates.TryDistance(EntityManager, Transform(paper).Coordinates, out var distance)
+                || distance >= best)
+                continue;
+
+            best = distance;
+            book = paper.Owner;
         }
 
-        return null;
+        return book;
     }
 
     private bool TryGetShelf(EntityUid beacon, out EntityUid shelf)
@@ -301,72 +315,5 @@ public sealed partial class StationVisitorBeaconSystem : EntitySystem
 
         return proto.ID.Contains("Book", StringComparison.OrdinalIgnoreCase)
             || proto.ID.Contains("book", StringComparison.Ordinal);
-    }
-
-    private EntityUid? FindHeadOfPersonnel(EntityUid uid, TransformComponent xform)
-    {
-        foreach (var person in _lookup.GetEntitiesInRange<HumanoidAppearanceComponent>(xform.Coordinates, HelpRange))
-        {
-            if (person.Owner == uid || !_mobState.IsAlive(person.Owner))
-                continue;
-
-            if (!_idCard.TryFindIdCard(person.Owner, out var card))
-                continue;
-
-            if (card.Comp.JobPrototype == "HeadOfPersonnel")
-                return person.Owner;
-        }
-
-        return null;
-    }
-
-    private bool HasWantedProduct(EntityUid uid, StationVisitorComponent visitor)
-    {
-        if (visitor.WantedPrototype == null)
-            return false;
-
-        return _inventory.TryFind(uid, item => MetaData(item).EntityPrototype?.ID == visitor.WantedPrototype, out _);
-    }
-
-    private bool WantsFood(EntityUid uid)
-    {
-        if (!TryComp<HungerComponent>(uid, out var hunger))
-            return false;
-
-        return _hunger.GetHungerThreshold(hunger) is HungerThreshold.Peckish or HungerThreshold.Starving or HungerThreshold.Dead;
-    }
-
-    private bool WantsDrink(EntityUid uid)
-    {
-        if (!TryComp<ThirstComponent>(uid, out var thirst))
-            return false;
-
-        return thirst.CurrentThirstThreshold is ThirstThreshold.Thirsty or ThirstThreshold.Parched or ThirstThreshold.Dead;
-    }
-
-    /// <summary>
-    /// Keeps the current route target until the visitor reaches it, so the route check is not restarted every tick.
-    /// </summary>
-    private void Steer(EntityUid uid, StationVisitorComponent visitor, TransformComponent xform, EntityCoordinates target)
-    {
-        if (visitor.TravelTarget != null)
-        {
-            _visitors.SyncVisitor(uid);
-            return;
-        }
-
-        visitor.TravelTarget = target;
-        visitor.RouteReady = false;
-        _visitors.SetMoveTarget(uid, target);
-    }
-
-    private void ClearTrip(EntityUid uid)
-    {
-        if (!TryComp<StationVisitorBeaconTripComponent>(uid, out var trip))
-            return;
-
-        trip.Beacon = null;
-        trip.Purpose = StationVisitorBeaconPurpose.None;
-        trip.ArrivedAt = null;
     }
 }
