@@ -244,7 +244,7 @@ public sealed partial class LodgerMonitorSystem
             return lines;
 
         if (!visitor.Completed)
-            lines.Add(_visitors.NeedText(visitor));
+            lines.Add(_visitors.NeedText((uid, visitor)));
         foreach (var task in lodger.Tasks)
         {
             lines.Add(task.Text);

@@ -4,6 +4,12 @@ namespace Content.Server.Fax;
 
 public static class FaxConstants
 {
+    // модифицированно Citadel
+    /**
+     * The office of Central Command that reads papers of visitors. No machine has this address, and every fax knows it
+     */
+    public const string CentcommOfficeAddress = "citadel-centcomm-office";
+
     // Commands
 
     /**

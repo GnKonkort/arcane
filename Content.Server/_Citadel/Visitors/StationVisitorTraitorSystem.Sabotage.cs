@@ -1,6 +1,7 @@
 using Content.Server._Citadel.NPC;
 using Content.Server.Access.Systems;
 using Content.Server.Communications;
+using Content.Server.Construction.Components;
 using Content.Shared._Citadel.NPC;
 using Content.Shared._Citadel.Visitors;
 using Content.Shared.Access;
@@ -72,8 +73,9 @@ public sealed partial class StationVisitorTraitorSystem
         {
             case SabotageStage.Console:
                 var best = float.MaxValue;
-                var query = EntityQueryEnumerator<CommunicationsConsoleComponent, TransformComponent>();
-                while (query.MoveNext(out var uid, out _, out var xform))
+                // Admin ghosts and the station AI have the console component too, so only real machines count.
+                var query = EntityQueryEnumerator<CommunicationsConsoleComponent, ComputerComponent, TransformComponent>();
+                while (query.MoveNext(out var uid, out _, out _, out var xform))
                 {
                     if (_stations.GetOwningStation(uid, xform) != station ||
                         !_paths.TryFindNear(reach, xform.Coordinates, ConsoleReach, out var side, out var cost) ||

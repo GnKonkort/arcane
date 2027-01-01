@@ -41,6 +41,7 @@ public sealed class StationVisitorDriveSystem : EntitySystem
     [Dependency] private readonly LodgerMonitorSystem _lodgers = default!;
     [Dependency] private readonly SharedContainerSystem _containers = default!;
     [Dependency] private readonly StationVisitorBeaconSystem _beacons = default!;
+    [Dependency] private readonly StationVisitorDeskSystem _desks = default!;
     [Dependency] private readonly StationVisitorCorridorSystem _corridors = default!;
     [Dependency] private readonly StationVisitorMindSystem _mind = default!;
     [Dependency] private readonly StationVisitorNeedsSystem _needs = default!;
@@ -97,6 +98,7 @@ public sealed class StationVisitorDriveSystem : EntitySystem
             new(VisitorDrive.Arrival, _mind.WantsArrival, Act: _mind.ArrivalStep),
             new(VisitorDrive.Order, _orders.WantsWait, _orders.FindWait, _orders.WaitStep, _orders.StopWait, Retry: 10f),
             new(VisitorDrive.Escort, _mind.WantsEscort, _mind.FindEscortMove, _mind.EscortStep, Limit: 300f),
+            new(VisitorDrive.Desk, _desks.WantsDesk, _desks.FindDesk, _desks.DeskStep, _desks.StopDesk, Retry: 10f),
             new(VisitorDrive.Errand, _beacons.WantsErrand, _beacons.FindErrand, _beacons.TripStep, _beacons.ClearTrip),
 
             // Dirt on the body or the clothes. Below injury and an open order, above company and wandering.
@@ -334,6 +336,8 @@ public sealed class StationVisitorDriveSystem : EntitySystem
         var range = visitor.RouteTransit
             ? TransitRange
             : drive.Current is VisitorDrive.SexWalk or VisitorDrive.Room or VisitorDrive.Visit ? CloseArriveRange : ArriveRange;
+        if (!visitor.RouteTransit && drive.Current == VisitorDrive.Desk)
+            range = StationVisitorDeskSystem.ArriveRange;
         if (!visitor.RouteTransit
             && drive.Current == VisitorDrive.Hygiene
             && visitor.TravelEntity is { } shower

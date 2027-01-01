@@ -28,3 +28,6 @@ nav-beacon-pos-no-beacons = неизвестно где
 nav-beacon-pos-format = [color={ $color }]около { $marker }[/color]
 nav-beacon-pos-format-direction = [color={ $color }]{ $modifier } к { $direction }у от { $marker }[/color]
 nav-beacon-pos-format-direction-mod-far = далеко { "" }
+station-visitor-beacon-purpose-cargo = стойка карго
+station-visitor-beacon-secondary = Вторичный маяк: направление очереди
+station-visitor-beacon-secondary-tooltip = Вторичный маяк ставится не дальше 8 клеток от маяка стойки и показывает, в какую сторону растёт очередь.

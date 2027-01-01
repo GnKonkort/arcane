@@ -34,3 +34,10 @@ ent-VisitorBeaconDockingArm = [Service] [Docking] beacon
     .desc = Visitors who need a ride to the trade station wait here.
 ent-VisitorBeaconEvac = [Service] [Evac] beacon
     .desc = Visitors wait here for a ride to the trade station when there is no docking beacon.
+
+station-beacon-cargo-desk = Cargo Desk
+station-beacon-queue = Queue
+ent-VisitorBeaconCargoDesk = [Service] [Cargo desk] beacon
+    .desc = Visitors who need a cargo paper come here.
+ent-VisitorBeaconQueue = [Service] [Queue] beacon
+    .desc = A secondary beacon. Put it up to 8 tiles away from a desk beacon to show which way the queue goes.

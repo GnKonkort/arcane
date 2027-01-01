@@ -22,8 +22,12 @@ public sealed class StationVisitorDialogSystem : EntitySystem
     private const string About = "about";
     private const string Chat = "chat";
     private const string Leave = "leave";
+    private const string Papers = "papers";
     private const int HurtAmount = 15;
+    private const float TalkRange = 2f;
     private const int TasksInLine = 3;
+
+    private static readonly string[] PaperQuestions = ["name", "birth", "origin", "job", "reason", "total"];
 
     private static readonly TimeSpan CheckInterval = TimeSpan.FromSeconds(0.2);
 
@@ -33,6 +37,7 @@ public sealed class StationVisitorDialogSystem : EntitySystem
     [Dependency] private readonly LodgerMonitorSystem _lodgers = default!;
     [Dependency] private readonly SharedHandsSystem _hands = default!;
     [Dependency] private readonly SharedInteractionSystem _interaction = default!;
+    [Dependency] private readonly StationVisitorDeskSystem _desks = default!;
     [Dependency] private readonly StationVisitorDriveSystem _drives = default!;
     [Dependency] private readonly StationVisitorMindSystem _mind = default!;
     [Dependency] private readonly StationVisitorPersonaSystem _persona = default!;
@@ -74,7 +79,7 @@ public sealed class StationVisitorDialogSystem : EntitySystem
 
     private void OnAltVerbs(Entity<StationVisitorComponent> ent, ref GetVerbsEvent<AlternativeVerb> args)
     {
-        if (!args.CanAccess || !args.CanInteract || args.User == ent.Owner)
+        if (!args.CanInteract || args.User == ent.Owner || !args.CanAccess && !_desks.CanTalkAcross(ent, args.User))
             return;
 
         // The highest priority makes this the one that Alt+click runs.
@@ -89,7 +94,7 @@ public sealed class StationVisitorDialogSystem : EntitySystem
 
     private void OnVerbs(Entity<StationVisitorComponent> ent, ref GetVerbsEvent<InteractionVerb> args)
     {
-        if (!args.CanAccess || !args.CanInteract || args.User == ent.Owner)
+        if (!args.CanInteract || args.User == ent.Owner || !args.CanAccess && !_desks.CanTalkAcross(ent, args.User))
             return;
 
         var user = args.User;
@@ -102,7 +107,7 @@ public sealed class StationVisitorDialogSystem : EntitySystem
 
     private void Open(Entity<StationVisitorComponent> ent, EntityUid user)
     {
-        if (!_interaction.InRangeUnobstructed(user, ent.Owner) || _ui.IsUiOpen(ent.Owner, StationVisitorUiKey.Key, user))
+        if (!CanReach(ent, user) || _ui.IsUiOpen(ent.Owner, StationVisitorUiKey.Key, user))
             return;
 
         if (_social.RefusesTalk(ent, user))
@@ -141,12 +146,26 @@ public sealed class StationVisitorDialogSystem : EntitySystem
         }, user);
     }
 
+    /// <summary>
+    /// The window does not check the distance by itself, because a talk also goes through the glass of a desk.
+    /// </summary>
+    private bool CanReach(EntityUid uid, EntityUid user)
+    {
+        return _interaction.InRangeUnobstructed(user, uid, TalkRange) || _desks.CanTalkAcross(uid, user);
+    }
+
     private void UpdateTalk(Entity<StationVisitorTalkComponent, StationVisitorComponent> ent)
     {
         var (uid, talk, _) = ent;
         if (!Exists(talk.User) || !_ui.IsUiOpen(uid, StationVisitorUiKey.Key, talk.User))
         {
             RemComp<StationVisitorTalkComponent>(uid);
+            return;
+        }
+
+        if (!CanReach(uid, talk.User))
+        {
+            Close(ent);
             return;
         }
 
@@ -208,6 +227,13 @@ public sealed class StationVisitorDialogSystem : EntitySystem
                 if (_persona.Fact(uid, action) is { } fact)
                     _speech.SayLine(uid, fact, user);
                 talk.Told.Add(action);
+                break;
+            case "papers":
+                talk.Menu = Papers;
+                _speech.Answer(uid, "talk-papers", user);
+                break;
+            case "ask-name" or "ask-birth" or "ask-origin" or "ask-job" or "ask-reason" or "ask-total":
+                _desks.AnswerQuestion(uid, user, action["ask-".Length..]);
                 break;
             case "chat":
                 if (_social.TryTalk(guest, user))
@@ -339,6 +365,14 @@ public sealed class StationVisitorDialogSystem : EntitySystem
 
                 Add("back");
                 return options;
+            case Papers:
+                foreach (var question in PaperQuestions)
+                {
+                    Add($"ask-{question}");
+                }
+
+                Add("back");
+                return options;
             case Chat:
                 Add("kind");
                 Add("joke");
@@ -354,6 +388,8 @@ public sealed class StationVisitorDialogSystem : EntitySystem
             Add("needs");
         else if (!visitor.Completed)
             Add("purpose");
+        if (_desks.CanAsk(uid, talk.User))
+            Add("papers");
         Add("mood");
         Add("about");
         Add("chat");

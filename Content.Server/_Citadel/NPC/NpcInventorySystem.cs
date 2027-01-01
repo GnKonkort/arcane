@@ -48,7 +48,7 @@ public sealed class NpcInventorySystem : EntitySystem
 
     public bool TryPickupLoose(EntityUid npc, EntityUid item)
     {
-        if (!Exists(item) || _containers.IsEntityInContainer(item))
+        if (!IsPortable(item) || _containers.IsEntityInContainer(item))
             return false;
 
         if (!_transform.InRange(npc, item, 2.8f))
@@ -67,6 +67,14 @@ public sealed class NpcInventorySystem : EntitySystem
         var dropped = _hands.IsHolding(npc, item) && _hands.TryDrop(npc, item, Transform(npc).Coordinates, checkActionBlocker: false);
         _debug.LogAction(npc, "put-down", item, dropped ? "ok" : "failed");
         return dropped;
+    }
+
+    /// <summary>
+    /// Pockets are filled by force, so furniture has to be refused here. A bookshelf in a pocket breaks the client.
+    /// </summary>
+    private bool IsPortable(EntityUid item)
+    {
+        return !TerminatingOrDeleted(item) && HasComp<ItemComponent>(item) && !Transform(item).Anchored;
     }
 
     public bool IsHolding(EntityUid npc, EntityUid item)
@@ -101,7 +109,7 @@ public sealed class NpcInventorySystem : EntitySystem
     /// </summary>
     public bool TryStow(EntityUid npc, EntityUid item)
     {
-        if (TerminatingOrDeleted(item))
+        if (!IsPortable(item))
             return false;
 
         foreach (var slot in StowSlots)
@@ -150,7 +158,7 @@ public sealed class NpcInventorySystem : EntitySystem
     /// </summary>
     public bool TryCarry(EntityUid npc, EntityUid item)
     {
-        if (TerminatingOrDeleted(item))
+        if (!IsPortable(item))
             return false;
 
         if (IsWornOrCarried(npc, item) || TryStore(npc, item))

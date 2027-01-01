@@ -6,9 +6,11 @@ namespace Content.Shared._Citadel.Visitors;
 public sealed class StationVisitorBeaconPurposeMessage : BoundUserInterfaceMessage
 {
     public StationVisitorBeaconPurpose Purpose;
+    public bool Secondary;
 
-    public StationVisitorBeaconPurposeMessage(StationVisitorBeaconPurpose purpose)
+    public StationVisitorBeaconPurposeMessage(StationVisitorBeaconPurpose purpose, bool secondary)
     {
         Purpose = purpose;
+        Secondary = secondary;
     }
 }

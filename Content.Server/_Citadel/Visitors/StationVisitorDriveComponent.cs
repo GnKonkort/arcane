@@ -28,6 +28,7 @@ public enum VisitorDrive : byte
     Order,
     Escort,
     Errand,
+    Desk,
     Hygiene,
     Visit,
     Talk,

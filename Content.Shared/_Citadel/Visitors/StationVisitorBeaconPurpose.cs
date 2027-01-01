@@ -19,4 +19,5 @@ public enum StationVisitorBeaconPurpose : byte
     Service,
     Corridor,
     Shower,
+    CargoDesk,
 }

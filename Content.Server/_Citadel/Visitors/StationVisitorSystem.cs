@@ -122,6 +122,7 @@ public sealed partial class StationVisitorSystem : EntitySystem
     [Dependency] private readonly StationVisitorPersonaSystem _persona = default!;
     [Dependency] private readonly StationVisitorLeisureSystem _leisure = default!;
     [Dependency] private readonly StationVisitorReviewSystem _reviews = default!;
+    [Dependency] private readonly StationVisitorDeskSystem _desks = default!;
 
     public override void Initialize()
     {
@@ -146,7 +147,7 @@ public sealed partial class StationVisitorSystem : EntitySystem
 
     private void OnVisitorMapInit(Entity<StationVisitorComponent> ent, ref MapInitEvent args)
     {
-        _ui.SetUi(ent.Owner, StationVisitorUiKey.Key, new InterfaceData("Content.Client._Citadel.Visitors.StationVisitorBoundUserInterface"));
+        _ui.SetUi(ent.Owner, StationVisitorUiKey.Key, new InterfaceData("Content.Client._Citadel.Visitors.StationVisitorBoundUserInterface", -1f));
         ent.Comp.NextDestination = _timing.CurTime + TimeSpan.FromSeconds(_random.NextFloat(25f, 50f));
         if (ent.Comp.ArrivedAt == TimeSpan.Zero)
             ent.Comp.ArrivedAt = _timing.CurTime;
@@ -657,6 +658,13 @@ public sealed partial class StationVisitorSystem : EntitySystem
 
     private void AssignNeed(EntityUid uid, StationVisitorComponent visitor, EntityUid? station)
     {
+        if (_desks.TryPickPaperwork(uid, station))
+        {
+            visitor.Need = StationVisitorNeed.Service;
+            visitor.Task = StationVisitorTask.Paperwork;
+            return;
+        }
+
         visitor.Need = PickNeed();
         visitor.Task = visitor.Need switch
         {
@@ -925,7 +933,7 @@ public sealed partial class StationVisitorSystem : EntitySystem
         ent.Comp.NeedKnown = true;
         if (ent.Comp.Task == StationVisitorTask.Laundry)
             DropLaundry(ent, ent.Comp);
-        _speech.AnswerText(ent, NeedText(ent.Comp), user);
+        _speech.AnswerText(ent, NeedText(ent), user);
         _orders.OrderVisit(ent);
     }
 
@@ -977,7 +985,7 @@ public sealed partial class StationVisitorSystem : EntitySystem
             return;
 
         var used = args.Used;
-        if (_orders.TryServe(ent, args.User, used))
+        if (_orders.TryServe(ent, args.User, used) || _desks.TryHandBack(ent, args.User, used))
         {
             args.Handled = true;
             return;
@@ -1446,13 +1454,14 @@ public sealed partial class StationVisitorSystem : EntitySystem
     }
 
     /// <param name="helper">Who did it. Nothing when nobody can be thanked.</param>
-    public void CompleteNeed(Entity<StationVisitorComponent> ent, EntityUid? helper = null)
+    /// <param name="payAt">Where to leave the money. By default the visitor drops it where it stands.</param>
+    public void CompleteNeed(Entity<StationVisitorComponent> ent, EntityUid? helper = null, EntityCoordinates? payAt = null)
     {
         if (ent.Comp.Completed)
             return;
 
         ent.Comp.Completed = true;
-        var pay = PayForService(ent);
+        var pay = PayForService(ent, payAt);
         if (PayingStation(ent) is { } station)
             GetRecord(station).SuccessfulServices++;
         if (helper is { } user)
@@ -1462,13 +1471,13 @@ public sealed partial class StationVisitorSystem : EntitySystem
         _persona.Feel(ent, "helped", 25, 20f);
     }
 
-    private int PayForService(Entity<StationVisitorComponent> ent)
+    private int PayForService(Entity<StationVisitorComponent> ent, EntityCoordinates? payAt)
     {
         if (ent.Comp.Paid)
             return 0;
 
         ent.Comp.Paid = true;
-        return PayOut(ent, ent.Comp.Need);
+        return PayOut(ent, ent.Comp.Need, payAt);
     }
 
     /// <summary>
@@ -1515,10 +1524,10 @@ public sealed partial class StationVisitorSystem : EntitySystem
         return StationVisitorEconomy.ServicePay(popularity, need);
     }
 
-    private int PayOut(Entity<StationVisitorComponent> ent, StationVisitorNeed need)
+    private int PayOut(Entity<StationVisitorComponent> ent, StationVisitorNeed need, EntityCoordinates? payAt = null)
     {
         var pay = Rate(ent, need);
-        _stacks.SpawnAtPosition(pay, "Credit", Transform(ent).Coordinates);
+        _stacks.SpawnAtPosition(pay, "Credit", payAt is { } place && place.IsValid(EntityManager) ? place : Transform(ent).Coordinates);
         if (PayingStation(ent) is { } station)
             GetRecord(station).TotalPaid += pay;
 
@@ -1583,8 +1592,9 @@ public sealed partial class StationVisitorSystem : EntitySystem
         return true;
     }
 
-    public string NeedText(StationVisitorComponent visitor)
+    public string NeedText(Entity<StationVisitorComponent> ent)
     {
+        var visitor = ent.Comp;
         return visitor.Task switch
         {
             StationVisitorTask.Drink => string.IsNullOrEmpty(visitor.WantedName)
@@ -1596,6 +1606,7 @@ public sealed partial class StationVisitorSystem : EntitySystem
             StationVisitorTask.Laundry => Loc.GetString("station-visitor-need-laundry"),
             StationVisitorTask.Intimate => Loc.GetString("station-visitor-need-intimate"),
             StationVisitorTask.Write => Loc.GetString("station-visitor-need-write"),
+            StationVisitorTask.Paperwork => _desks.NeedText(ent),
             StationVisitorTask.FindItem => visitor.FindKind switch
             {
                 StationVisitorFindKind.BoardGame => Loc.GetString("station-visitor-need-board"),

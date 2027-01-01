@@ -461,6 +461,7 @@ public sealed class FaxSystem : EntitySystem
 
         component.DestinationFaxAddress = null;
         component.KnownFaxes.Clear();
+        component.KnownFaxes[FaxConstants.CentcommOfficeAddress] = Loc.GetString("visitor-paper-office"); // модифицированно Citadel
 
         var payload = new NetworkPayload
         {
@@ -603,7 +604,13 @@ public sealed class FaxSystem : EntitySystem
             payload[FaxConstants.FaxPaperStampedByData] = paper.StampedBy;
         }
 
-        _deviceNetworkSystem.QueuePacket(uid, component.DestinationFaxAddress, payload);
+        // модифицированно Citadel
+        if (component.DestinationFaxAddress != FaxConstants.CentcommOfficeAddress)
+            _deviceNetworkSystem.QueuePacket(uid, component.DestinationFaxAddress, payload);
+
+        // модифицированно Citadel
+        var sent = new Content.Server._Citadel.Visitors.FaxSentEvent(uid, sendEntity.Value, component.DestinationFaxAddress, args.Actor);
+        RaiseLocalEvent(ref sent);
 
         if (args.Actor.IsValid()) // Goobstation - no log for automation
         _adminLogger.Add(LogType.Action,

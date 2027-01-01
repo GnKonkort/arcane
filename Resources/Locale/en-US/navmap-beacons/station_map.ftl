@@ -39,3 +39,6 @@ nav-beacon-pos-no-beacons = in the middle of nowhere
 nav-beacon-pos-format = [color={$color}]near {$marker}[/color]
 nav-beacon-pos-format-direction = [color={$color}]{$modifier}{$direction} of {$marker}[/color]
 nav-beacon-pos-format-direction-mod-far = far {""}
+station-visitor-beacon-purpose-cargo = cargo desk
+station-visitor-beacon-secondary = Secondary beacon: direction of the queue
+station-visitor-beacon-secondary-tooltip = A secondary beacon stands within 8 tiles of a desk beacon and shows which way the queue grows.

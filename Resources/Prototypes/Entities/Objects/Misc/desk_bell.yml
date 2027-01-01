@@ -6,6 +6,7 @@
   name: desk bell
   description: The cornerstone of any customer service job. You feel an unending urge to ring it.
   components:
+  - type: StationVisitorBell # модифицированно Citadel
   - type: Sprite
     sprite: Objects/Misc/desk_bell.rsi
     state: "normal"

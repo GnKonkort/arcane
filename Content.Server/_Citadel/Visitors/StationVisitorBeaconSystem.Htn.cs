@@ -32,7 +32,7 @@ public sealed partial class StationVisitorBeaconSystem
     }
 
     /// <summary>
-    /// The reason for the visit that a desk can solve. Lodgers order through the monitor and wait in their room.
+    /// The reason for the visit that a place can solve. Desks with staff have a queue of their own. Lodgers order through the monitor and wait in their room.
     /// </summary>
     public bool WantsErrand(EntityUid uid)
     {
@@ -177,8 +177,6 @@ public sealed partial class StationVisitorBeaconSystem
 
         purpose = visitor.Task switch
         {
-            StationVisitorTask.Write => StationVisitorBeaconPurpose.HopDesk,
-            StationVisitorTask.Produce => StationVisitorBeaconPurpose.RndDesk,
             StationVisitorTask.Implant => StationVisitorBeaconPurpose.Medical,
             _ => StationVisitorBeaconPurpose.None,
         };

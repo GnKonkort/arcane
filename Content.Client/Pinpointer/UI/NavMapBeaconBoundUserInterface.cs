@@ -27,13 +27,13 @@ public sealed class NavMapBeaconBoundUserInterface : BoundUserInterface
             var purpose = EntMan.TryGetComponent(Owner, out StationVisitorBeaconComponent? visitorBeacon)
                 ? visitorBeacon.Purpose
                 : StationVisitorBeaconPurpose.None;
-            _window.SetEntity(Owner, beacon, purpose);
+            _window.SetEntity(Owner, beacon, purpose, visitorBeacon?.Secondary ?? false);
         }
 
-        _window.OnApplyButtonPressed += (label, enabled, color, purpose) =>
+        _window.OnApplyButtonPressed += (label, enabled, color, purpose, secondary) =>
         {
             SendMessage(new NavMapBeaconConfigureBuiMessage(label, enabled, color));
-            SendMessage(new StationVisitorBeaconPurposeMessage(purpose));
+            SendMessage(new StationVisitorBeaconPurposeMessage(purpose, secondary));
         };
     }
 }

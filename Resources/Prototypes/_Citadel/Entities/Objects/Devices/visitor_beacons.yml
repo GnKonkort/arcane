@@ -107,6 +107,28 @@
     defaultText: station-beacon-rnd-desk
 
 - type: entity
+  parent: [ BaseVisitorBeacon, DefaultStationBeaconSupply ]
+  id: VisitorBeaconCargoDesk
+  name: "[Service] [Cargo desk] beacon"
+  description: Visitors who need a cargo paper come here.
+  components:
+  - type: StationVisitorBeacon
+    purpose: CargoDesk
+  - type: NavMapBeacon
+    defaultText: station-beacon-cargo-desk
+
+- type: entity
+  parent: [ BaseVisitorBeacon, DefaultStationBeacon ]
+  id: VisitorBeaconQueue
+  name: "[Service] [Queue] beacon"
+  description: A secondary beacon. Put it up to 8 tiles away from a desk beacon to show which way the queue goes.
+  components:
+  - type: StationVisitorBeacon
+    secondary: true
+  - type: NavMapBeacon
+    defaultText: station-beacon-queue
+
+- type: entity
   parent: [ BaseVisitorBeacon, DefaultStationBeaconBotany ]
   id: VisitorBeaconBotany
   name: "[Service] [Botany] beacon"

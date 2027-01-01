@@ -19,11 +19,12 @@ public sealed partial class NavMapBeaconWindow : FancyWindow
     private bool _defaultEnabled;
     private Color _defaultColor;
     private StationVisitorBeaconPurpose _defaultPurpose;
+    private bool _defaultSecondary;
 
     // CCVar.
     private int _maxNameLength;
 
-    public event Action<string?, bool, Color, StationVisitorBeaconPurpose>? OnApplyButtonPressed;
+    public event Action<string?, bool, Color, StationVisitorBeaconPurpose, bool>? OnApplyButtonPressed;
 
     public NavMapBeaconWindow()
     {
@@ -40,6 +41,7 @@ public sealed partial class NavMapBeaconWindow : FancyWindow
             PurposeButton.SelectId(args.Id);
             TryEnableApplyButton();
         };
+        SecondaryBox.OnToggled += _ => TryEnableApplyButton();
         foreach (var purpose in Enum.GetValues<StationVisitorBeaconPurpose>())
             PurposeButton.AddItem(Loc.GetString(PurposeKey(purpose)), (int) purpose);
 
@@ -47,13 +49,15 @@ public sealed partial class NavMapBeaconWindow : FancyWindow
         ApplyButton.OnPressed += OnApplyPressed;
     }
 
-    public void SetEntity(EntityUid uid, NavMapBeaconComponent navMap, StationVisitorBeaconPurpose purpose)
+    public void SetEntity(EntityUid uid, NavMapBeaconComponent navMap, StationVisitorBeaconPurpose purpose, bool secondary)
     {
         _defaultLabel = navMap.Text;
         _defaultEnabled = navMap.Enabled;
         _defaultColor = navMap.Color;
         _defaultPurpose = purpose;
+        _defaultSecondary = secondary;
 
+        SecondaryBox.Pressed = secondary;
         UpdateVisibleButton(navMap.Enabled);
         LabelLineEdit.Text = navMap.Text ?? string.Empty;
         ColorSelector.Color = navMap.Color;
@@ -73,6 +77,7 @@ public sealed partial class NavMapBeaconWindow : FancyWindow
             StationVisitorBeaconPurpose.Dorm => "station-visitor-beacon-purpose-dorm",
             StationVisitorBeaconPurpose.Service => "station-visitor-beacon-purpose-service",
             StationVisitorBeaconPurpose.Corridor => "station-visitor-beacon-purpose-corridor",
+            StationVisitorBeaconPurpose.CargoDesk => "station-visitor-beacon-purpose-cargo",
             StationVisitorBeaconPurpose.Shower => "station-visitor-beacon-purpose-shower",
             _ => "station-visitor-beacon-purpose-none",
         };
@@ -101,7 +106,8 @@ public sealed partial class NavMapBeaconWindow : FancyWindow
         ApplyButton.Disabled = LabelLineEdit.Text == (_defaultLabel ?? string.Empty) &&
                                VisibleButton.Pressed == _defaultEnabled &&
                                ColorSelector.Color == _defaultColor &&
-                               PurposeButton.SelectedId == (int) _defaultPurpose;
+                               PurposeButton.SelectedId == (int) _defaultPurpose &&
+                               SecondaryBox.Pressed == _defaultSecondary;
     }
 
     private void OnApplyPressed(BaseButton.ButtonEventArgs obj)
@@ -110,7 +116,8 @@ public sealed partial class NavMapBeaconWindow : FancyWindow
         _defaultEnabled = VisibleButton.Pressed;
         _defaultColor = ColorSelector.Color;
         _defaultPurpose = (StationVisitorBeaconPurpose) PurposeButton.SelectedId;
-        OnApplyButtonPressed?.Invoke(_defaultLabel, _defaultEnabled, _defaultColor, _defaultPurpose);
+        _defaultSecondary = SecondaryBox.Pressed;
+        OnApplyButtonPressed?.Invoke(_defaultLabel, _defaultEnabled, _defaultColor, _defaultPurpose, _defaultSecondary);
         TryEnableApplyButton();
     }
 }

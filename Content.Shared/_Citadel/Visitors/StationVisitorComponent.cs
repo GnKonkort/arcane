@@ -25,6 +25,7 @@ public enum StationVisitorTask : byte
     ReplaceOrgan,
     AttachArm,
     Heal,
+    Paperwork,
 }
 
 public enum StationVisitorFindKind : byte

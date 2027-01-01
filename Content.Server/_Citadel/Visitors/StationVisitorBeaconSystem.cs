@@ -76,7 +76,7 @@ public sealed partial class StationVisitorBeaconSystem : EntitySystem
 
     private void OnBeaconMapInit(Entity<StationVisitorBeaconComponent> ent, ref MapInitEvent args)
     {
-        if (ent.Comp.Purpose != StationVisitorBeaconPurpose.None || !IsOldWanderBeacon(ent))
+        if (ent.Comp.Secondary || ent.Comp.Purpose != StationVisitorBeaconPurpose.None || !IsOldWanderBeacon(ent))
             return;
 
         ent.Comp.Purpose = StationVisitorBeaconPurpose.Service;
@@ -89,6 +89,7 @@ public sealed partial class StationVisitorBeaconSystem : EntitySystem
     public bool IsWanderDestination(EntityUid beacon)
     {
         return TryComp<StationVisitorBeaconComponent>(beacon, out var purpose)
+            && !purpose.Secondary
             && purpose.Purpose is StationVisitorBeaconPurpose.Service
                 or StationVisitorBeaconPurpose.Cafeteria
                 or StationVisitorBeaconPurpose.Bar
@@ -133,10 +134,11 @@ public sealed partial class StationVisitorBeaconSystem : EntitySystem
             return;
 
         var beacon = EnsureComp<StationVisitorBeaconComponent>(ent);
-        if (beacon.Purpose == args.Purpose)
+        if (beacon.Purpose == args.Purpose && beacon.Secondary == args.Secondary)
             return;
 
         beacon.Purpose = args.Purpose;
+        beacon.Secondary = args.Secondary;
         Dirty(ent.Owner, beacon);
     }
 
@@ -178,7 +180,7 @@ public sealed partial class StationVisitorBeaconSystem : EntitySystem
         if (!TryComp<StationVisitorBeaconComponent>(beacon, out var visitorBeacon) || !TryComp<NavMapBeaconComponent>(beacon, out var nav))
             return false;
 
-        if (name != null && nav.DefaultText?.ToString() != name)
+        if (visitorBeacon.Secondary || name != null && nav.DefaultText?.ToString() != name)
             return false;
 
         return visitorBeacon.Purpose == purpose || ServesByName(visitorBeacon, nav, purpose);
@@ -196,6 +198,7 @@ public sealed partial class StationVisitorBeaconSystem : EntitySystem
         while (query.MoveNext(out var beacon, out var purpose, out var nav, out var beaconXform))
         {
             if (!nav.Enabled
+                || purpose.Secondary
                 || beaconXform.GridUid != xform.GridUid
                 || !xform.Coordinates.TryDistance(EntityManager, beaconXform.Coordinates, out var distance)
                 || distance >= best
@@ -227,6 +230,9 @@ public sealed partial class StationVisitorBeaconSystem : EntitySystem
         var query = EntityQueryEnumerator<StationVisitorBeaconComponent, NavMapBeaconComponent, TransformComponent>();
         while (query.MoveNext(out var other, out var visitorBeacon, out var nav, out var beaconXform))
         {
+            if (visitorBeacon.Secondary)
+                continue;
+
             var named = visitorBeacon.Purpose == purpose;
             if (!named && !ServesByName(visitorBeacon, nav, purpose) || !nav.Enabled || beaconXform.MapID != xform.MapID)
                 continue;
@@ -309,8 +315,9 @@ public sealed partial class StationVisitorBeaconSystem : EntitySystem
 
     private bool HasBookTag(EntityUid item)
     {
+        // A bookshelf has the word in its name as well.
         var proto = MetaData(item).EntityPrototype;
-        if (proto == null)
+        if (proto == null || !HasComp<Content.Shared.Item.ItemComponent>(item))
             return false;
 
         return proto.ID.Contains("Book", StringComparison.OrdinalIgnoreCase)
