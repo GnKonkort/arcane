@@ -87,7 +87,7 @@
       stripTime: 3
       uiWindowPos: 2,0
       strippingWindowPos: 2,5
-      dependsOn: outerClothing
+      # модифицированно Citadel: suit storage no longer depends on worn clothing
       displayName: Suit Storage
     - name: id
       slotTexture: id

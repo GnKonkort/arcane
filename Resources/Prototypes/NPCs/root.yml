@@ -83,12 +83,98 @@
 - type: htnCompound
   id: SimpleHumanoidHostileCompound
   branches:
-    - tasks:
+    # модифицированно Citadel: treat wounds when it is safe
+    - preconditions:
+        - !type:CanTreatSelfPrecondition
+      tasks:
+        - !type:HTNPrimitiveTask
+          operator: !type:TreatSelfOperator
+    # модифицированно Citadel: a melee fighter readies its blade, shield, and stimulant
+    - preconditions:
+        - !type:GunAlertPrecondition
+        - !type:BrawlerNeedsReadyPrecondition
+      tasks:
+        - !type:HTNPrimitiveTask
+          operator: !type:BrawlerGearOperator
+    # модифицированно Citadel: guns come out only when an enemy is near
+    - preconditions:
+        - !type:GunAlertPrecondition
+        - !type:BrawlerPrecondition
+          invert: true
+        - !type:CorneredPrecondition
+          invert: true
+      tasks:
         - !type:HTNCompoundTask
           task: RangedCombatCompound
+    # модифицированно Citadel: badly hurt and no usable gun
+    - preconditions:
+        - !type:GunAlertPrecondition
+        - !type:CorneredPrecondition
+          invert: true
+        - !type:RetreatingPrecondition
+      tasks:
+        - !type:HTNCompoundTask
+          task: RetreatCompound
     - tasks:
         - !type:HTNCompoundTask
           task: MeleeCombatCompound
+    # модифицированно Citadel: stand still for an ally who treats this NPC
+    - preconditions:
+        - !type:HeldForTreatmentPrecondition
+      tasks:
+        - !type:HTNPrimitiveTask
+          operator: !type:HoldStillOperator
+    # модифицированно Citadel: fetch medicine or a defibrillator that is lying nearby and is needed
+    - tasks:
+        - !type:HTNCompoundTask
+          task: FetchMedicineCompound
+    # модифицированно Citadel: revive the dead and stabilize those in critical condition
+    - preconditions:
+        - !type:CanAidAllyPrecondition
+          urgent: true
+      tasks:
+        - !type:HTNPrimitiveTask
+          operator: !type:AidAllyOperator
+    # модифицированно Citadel: a squad mate sees an enemy, go there
+    - preconditions:
+        - !type:SquadOrderPrecondition
+          order: Attack
+      tasks:
+        - !type:HTNPrimitiveTask
+          operator: !type:SquadMoveOperator
+            order: Attack
+    # модифицированно Citadel: a melee fighter puts its weapons away after the fight
+    - preconditions:
+        - !type:GunAlertPrecondition
+          invert: true
+        - !type:BrawlerArmedPrecondition
+      tasks:
+        - !type:HTNPrimitiveTask
+          operator: !type:BrawlerGearOperator
+            sheathe: true
+    # модифицированно Citadel: holster, reload, and collect ammo between fights
+    - preconditions:
+        - !type:GunAlertPrecondition
+          invert: true
+        - !type:BrawlerPrecondition
+          invert: true
+      tasks:
+        - !type:HTNCompoundTask
+          task: GunUpkeepCompound
+    # модифицированно Citadel: patch up allies when there is nothing else to do
+    - preconditions:
+        - !type:CanAidAllyPrecondition
+      tasks:
+        - !type:HTNPrimitiveTask
+          operator: !type:AidAllyOperator
+    # модифицированно Citadel: catch up with the squad leader
+    - preconditions:
+        - !type:SquadOrderPrecondition
+          order: Follow
+      tasks:
+        - !type:HTNPrimitiveTask
+          operator: !type:SquadMoveOperator
+            order: Follow
     - tasks:
         - !type:HTNCompoundTask
           task: IdleCompound

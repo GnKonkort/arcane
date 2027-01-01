@@ -65,6 +65,7 @@
         - SyndicateFootsoldierGearRuin
     - type: InputMover
     - type: MobMover
+    - type: NpcSquadMember # модифицированно Citadel
     - type: HTN
       rootTask:
         task: SimpleHumanoidHostileCompound

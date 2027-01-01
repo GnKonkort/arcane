@@ -105,7 +105,12 @@ public sealed partial class NPCSteeringSystem
                     if ((component.Flags & PathFlags.Interact) != 0x0 &&
                         door.State is DoorState.Closed or DoorState.Closing or DoorState.Denying)
                     {
-                        _interaction.InteractionActivate(uid, ent);
+                        // модифицированно Citadel: a windoor on the NPC's own tile may stand between it and this door
+                        if (!_interaction.InteractionActivate(uid, ent) &&
+                            !_interaction.InRangeUnobstructed(uid, ent) &&
+                            !TryOpenOwnTile(uid))
+                            continue;
+
                         return SteeringObstacleStatus.Continuing;
                     }
 
@@ -214,6 +219,31 @@ public sealed partial class NPCSteeringSystem
         }
 
         return SteeringObstacleStatus.Completed;
+    }
+
+    /// <summary>
+    /// модифицированно Citadel: opens closed doors on the tile the NPC stands on. True while one of them is moving.
+    /// </summary>
+    private bool TryOpenOwnTile(EntityUid uid)
+    {
+        var xform = Transform(uid);
+        if (xform.GridUid is not { } gridUid || !TryComp<MapGridComponent>(gridUid, out var grid))
+            return false;
+
+        var doors = new List<EntityUid>();
+        foreach (var ent in _mapSystem.GetAnchoredEntities(gridUid, grid, xform.Coordinates))
+        {
+            if (TryComp<DoorComponent>(ent, out var door) && door.State != DoorState.Open && _pathfindingSystem.CanTravelerPassDoor(uid, ent))
+                doors.Add(ent);
+        }
+
+        foreach (var ent in doors)
+        {
+            if (Comp<DoorComponent>(ent).State is DoorState.Opening or DoorState.Closing || _interaction.InteractionActivate(uid, ent))
+                return true;
+        }
+
+        return false;
     }
 
     private void GetObstacleEntities(PathPoly poly, int mask, int layer, List<EntityUid> ents)

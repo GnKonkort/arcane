@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Hidden roles of station visitors.
+
+- type: npcTraitor
+  id: Infiltrator
+  setsPortal: true
+  factions:
+  - Syndicate
+  held:
+  - WeaponPistolViper
+  stored:
+  - MagazinePistol
+  - MagazinePistol
+
+- type: npcTraitor
+  id: Changeling
+  changeling: true
+  factions:
+  - SimpleHostile
+  blacklistSpecies:
+  - IPC
+  - Plasmaman
+  - Synth
+
+- type: npcTraitor
+  id: Infected
+  infected: true
+  blacklist:
+    components:
+    - ZombieImmune
+
+- type: npcTraitor
+  id: Saboteur
+  sabotages: true
+  factions:
+  - Syndicate
+  held:
+  - WeaponPistolViper
+  stored:
+  - MagazinePistol
+  - MagazinePistol

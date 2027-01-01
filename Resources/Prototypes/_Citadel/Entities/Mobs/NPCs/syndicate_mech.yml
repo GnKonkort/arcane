@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# The mech of a Syndicate landing. The pilot is an NPC too and fights on foot when the mech breaks.
+
+- type: entity
+  parent: MechGygaxSyndieBattery
+  id: MechGygaxNpc
+  suffix: NPC
+  components:
+  - type: NpcMech
+    pilotPrototype: MobGorlexNpcDrozd
+    kits:
+    - equipment:
+      - WeaponMechChainSword
+      - WeaponMechCombatShotgun
+      - WeaponMechCombatMissileRack8
+      - WeaponMechCombatTeslaCannon
+    - equipment:
+      - WeaponMechChainSword
+      - WeaponMechCombatUltraRifle
+      - WeaponMechCombatShotgun
+    - equipment:
+      - WeaponMechChainSword
+      - WeaponMechCombatSolarisLaser
+      - WeaponMechCombatPulseRifle
+    splash:
+    - WeaponMechCombatMissileRack8
+    - WeaponMechCombatTeslaCannon
+  - type: CombatMode
+  - type: NpcFactionMember
+    factions:
+    - Syndicate
+  - type: NpcSquadMember
+  - type: HTN
+    rootTask:
+      task: NpcMechCompound

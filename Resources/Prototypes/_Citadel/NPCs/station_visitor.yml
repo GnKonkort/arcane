@@ -3,6 +3,13 @@
 - type: htnCompound
   id: StationVisitorCompound
   branches:
+    # An exposed traitor fights like any armed enemy. Until then its goal runs as a drive below.
+    - preconditions:
+        - !type:TraitorFightingPrecondition
+      tasks:
+        - !type:HTNCompoundTask
+          task: SimpleHumanoidHostileCompound
+
     - preconditions:
         - !type:KeyExistsPrecondition
           key: FollowTarget

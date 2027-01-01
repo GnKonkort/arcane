@@ -8,6 +8,7 @@ using Content.Shared.Preferences.Loadouts;
 using Content.Shared.Roles;
 using Content.Shared.Storage;
 using Content.Shared.Storage.EntitySystems;
+using Robust.Shared.Containers; // модифицированно Citadel
 using Robust.Shared.Prototypes;
 using Robust.Shared.Random;
 using Content.Shared._EinsteinEngines.Silicon.IPC; // DeltaV
@@ -26,6 +27,7 @@ public abstract class SharedStationSpawningSystem : EntitySystem
     [Dependency] private readonly SharedTransformSystem _xformSystem = default!;
     [Dependency] private readonly InternalEncryptionKeySpawner _internalEncryption = default!; // DeltaV
     [Dependency] private readonly EntityWhitelistSystem _whitelist = default!; // Goobstation
+    [Dependency] private readonly SharedContainerSystem _containers = default!; // модифицированно Citadel
     private EntityQuery<HandsComponent> _handsQuery;
     private EntityQuery<InventoryComponent> _inventoryQuery;
     private EntityQuery<StorageComponent> _storageQuery;
@@ -142,6 +144,7 @@ public abstract class SharedStationSpawningSystem : EntitySystem
                         continue;
                     }
                     InventorySystem.TryEquip(entity, equipmentEntity, slot.Name, silent: true, force: true);
+                    DeletePredictedLeftover(equipmentEntity); // модифицированно Citadel
                 }
             }
         }
@@ -158,6 +161,8 @@ public abstract class SharedStationSpawningSystem : EntitySystem
                 {
                     _handsSystem.TryPickup(entity, inhandEntity, emptyHand, checkActionBlocker: false, handsComp: handsComponent);
                 }
+
+                DeletePredictedLeftover(inhandEntity); // модифицированно Citadel
             }
         }
 
@@ -181,6 +186,7 @@ public abstract class SharedStationSpawningSystem : EntitySystem
                         var spawnedEntity = Spawn(entProto, coords);
 
                         _storage.Insert(slotEnt.Value, spawnedEntity, out _, storageComp: storage, playSound: false);
+                        DeletePredictedLeftover(spawnedEntity); // модифицированно Citadel
                     }
                 }
             }
@@ -192,6 +198,19 @@ public abstract class SharedStationSpawningSystem : EntitySystem
             RaiseLocalEvent(entity, ref ev);
         }
     }
+
+    // модифицированно Citadel: start
+    /// <summary>
+    /// The client predicts placing a mob and spawns its gear again on every predicted tick. Gear inside the mob is
+    /// deleted with it, but an item that did not fit, such as a gun for a hand that does not exist yet, stayed on the
+    /// floor as a ghost until reconnect. On the server such an item is real and stays.
+    /// </summary>
+    private void DeletePredictedLeftover(EntityUid item)
+    {
+        if (IsClientSide(item) && !_containers.IsEntityInContainer(item))
+            QueueDel(item);
+    }
+    // модифицированно Citadel: end
 
     /// <summary>
     ///     Gets all the gear for a given slot when passed a loadout.

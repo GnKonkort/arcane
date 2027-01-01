@@ -1,0 +1,269 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Each branch checks for ammo while planning. A plan that only fails when it runs is chosen again and blocks the rest.
+- type: htnCompound
+  id: ReloadHeldGunCompound
+  branches:
+    # Ammo is carried or within reach.
+    - preconditions:
+        - !type:CanReloadHeldGunPrecondition
+      tasks:
+        - !type:HTNPrimitiveTask
+          operator: !type:ReloadHeldGunOperator
+
+    # No loaded magazine, but loose rounds or a box can fill one.
+    - preconditions:
+        - !type:CanLoadRoundsPrecondition
+      tasks:
+        - !type:HTNPrimitiveTask
+          operator: !type:LoadRoundsOperator
+
+    # Walk to ammo that fits this gun.
+    - tasks:
+        - !type:HTNPrimitiveTask
+          operator: !type:FindReloadItemOperator
+
+        - !type:HTNPrimitiveTask
+          operator: !type:MoveToOperator
+
+        - !type:HTNPrimitiveTask
+          operator: !type:ReloadHeldGunOperator
+
+    # Nothing on the floor: search a body, then a portal of this side.
+    - tasks:
+        - !type:HTNPrimitiveTask
+          operator: !type:FindSupplyOperator
+            kind: BodyAmmo
+
+        - !type:HTNPrimitiveTask
+          operator: !type:MoveToOperator
+
+        - !type:HTNPrimitiveTask
+          operator: !type:TakeSupplyOperator
+            kind: BodyAmmo
+
+    - tasks:
+        - !type:HTNPrimitiveTask
+          operator: !type:FindSupplyOperator
+            kind: PortalAmmo
+
+        - !type:HTNPrimitiveTask
+          operator: !type:MoveToOperator
+
+        - !type:HTNPrimitiveTask
+          operator: !type:TakeSupplyOperator
+            kind: PortalAmmo
+
+# The old gun stays on the floor.
+- type: htnCompound
+  id: ReplaceGunCompound
+  branches:
+    - tasks:
+        - !type:HTNPrimitiveTask
+          operator: !type:FindSupplyOperator
+            kind: Gun
+
+        - !type:HTNPrimitiveTask
+          operator: !type:MoveToOperator
+
+        - !type:HTNPrimitiveTask
+          operator: !type:TakeSupplyOperator
+            kind: Gun
+
+- type: htnCompound
+  id: DrawCarriedGunCompound
+  branches:
+    - tasks:
+        - !type:HTNPrimitiveTask
+          operator: !type:DrawCarriedGunOperator
+
+# Between fights: reload, put the gun away, refill magazines, and collect ammo or a missing gun.
+- type: htnCompound
+  id: GunUpkeepCompound
+  branches:
+    - preconditions:
+        - !type:GunNeedsReloadPrecondition
+        - !type:CanReloadHeldGunPrecondition
+      tasks:
+        - !type:HTNPrimitiveTask
+          operator: !type:ReloadHeldGunOperator
+
+    - preconditions:
+        - !type:CanHolsterGunPrecondition
+      tasks:
+        - !type:HTNPrimitiveTask
+          operator: !type:HolsterGunOperator
+
+    - preconditions:
+        - !type:CanLoadRoundsPrecondition
+      tasks:
+        - !type:HTNPrimitiveTask
+          operator: !type:LoadRoundsOperator
+
+    - tasks:
+        - !type:HTNPrimitiveTask
+          operator: !type:FindReloadItemOperator
+            spare: true
+
+        - !type:HTNPrimitiveTask
+          operator: !type:MoveToOperator
+
+        - !type:HTNPrimitiveTask
+          operator: !type:TakeAmmoOperator
+
+    - tasks:
+        - !type:HTNPrimitiveTask
+          operator: !type:FindSupplyOperator
+            kind: BodyAmmo
+
+        - !type:HTNPrimitiveTask
+          operator: !type:MoveToOperator
+
+        - !type:HTNPrimitiveTask
+          operator: !type:TakeSupplyOperator
+            kind: BodyAmmo
+
+    - tasks:
+        - !type:HTNPrimitiveTask
+          operator: !type:FindSupplyOperator
+            kind: PortalAmmo
+
+        - !type:HTNPrimitiveTask
+          operator: !type:MoveToOperator
+
+        - !type:HTNPrimitiveTask
+          operator: !type:TakeSupplyOperator
+            kind: PortalAmmo
+
+    - preconditions:
+        - !type:CarriesUsableGunPrecondition
+          invert: true
+      tasks:
+        - !type:HTNCompoundTask
+          task: ReplaceGunCompound
+
+# Shoots while NpcTacticsSystem keeps the distance, finds a line of fire, or backs away when hurt.
+- type: htnCompound
+  id: GunTacticsCompound
+  branches:
+    - tasks:
+        - !type:HTNPrimitiveTask
+          operator: !type:UtilityOperator
+            proto: NearbyGunTargets
+
+        - !type:HTNPrimitiveTask
+          operator: !type:KeepPositionOperator
+
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:KeyExistsPrecondition
+              key: Target
+            - !type:GunCanFirePrecondition
+          operator: !type:GunOperator
+            targetKey: Target
+          services:
+            - !type:UtilityService
+              id: RangedService
+              proto: NearbyGunTargets
+              key: Target
+
+    # Only for roles with NpcTactics.finishDowned.
+    - preconditions:
+        - !type:FinishesDownedPrecondition
+      tasks:
+        - !type:HTNPrimitiveTask
+          operator: !type:UtilityOperator
+            proto: NearbyDownedTargets
+
+        - !type:HTNPrimitiveTask
+          operator: !type:KeepPositionOperator
+
+        - !type:HTNPrimitiveTask
+          preconditions:
+            - !type:KeyExistsPrecondition
+              key: Target
+            - !type:GunCanFirePrecondition
+          operator: !type:GunOperator
+            targetKey: Target
+            targetState: Critical
+
+- type: htnCompound
+  id: RetreatCompound
+  branches:
+    - tasks:
+        - !type:HTNPrimitiveTask
+          operator: !type:UtilityOperator
+            proto: NearbyMeleeTargets
+
+        - !type:HTNPrimitiveTask
+          operator: !type:KeepPositionOperator
+
+        - !type:HTNPrimitiveTask
+          operator: !type:RetreatOperator
+
+- type: htnCompound
+  id: FetchMedicineCompound
+  branches:
+    - tasks:
+        - !type:HTNPrimitiveTask
+          operator: !type:FindMedicineOperator
+
+        - !type:HTNPrimitiveTask
+          operator: !type:MoveToOperator
+
+        - !type:HTNPrimitiveTask
+          operator: !type:TakeMedicineOperator
+
+- type: utilityQuery
+  id: NearbyDownedTargets
+  query:
+    - !type:NearbyHostilesQuery
+  considerations:
+    - !type:TargetIsCritCon
+      curve: !type:BoolCurve
+    - !type:TargetDistanceCon
+      curve: !type:PresetCurve
+        preset: TargetDistance
+    - !type:TargetInLOSOrCurrentCon
+      curve: !type:BoolCurve
+
+# A mech with an NPC pilot. It fights with its own equipment and otherwise follows its squad.
+- type: htnCompound
+  id: NpcMechCompound
+  branches:
+    - preconditions:
+        - !type:MechSeesEnemyPrecondition
+      tasks:
+        - !type:HTNPrimitiveTask
+          operator: !type:MechFightOperator
+
+    - preconditions:
+        - !type:SquadOrderPrecondition
+          order: Attack
+      tasks:
+        - !type:HTNPrimitiveTask
+          operator: !type:SquadMoveOperator
+            order: Attack
+
+    - preconditions:
+        - !type:SquadOrderPrecondition
+          order: Follow
+      tasks:
+        - !type:HTNPrimitiveTask
+          operator: !type:SquadMoveOperator
+            order: Follow
+
+    - tasks:
+        - !type:HTNPrimitiveTask
+          operator: !type:WaitOperator
+            key: IdleTime
+          preconditions:
+            - !type:KeyExistsPrecondition
+              key: IdleTime
+
+    - tasks:
+        - !type:HTNPrimitiveTask
+          operator: !type:RandomOperator
+            targetKey: IdleTime
+            minKey: MinimumIdleTime
+            maxKey: MaximumIdleTime

@@ -48,6 +48,7 @@ public sealed class StationVisitorDriveSystem : EntitySystem
     [Dependency] private readonly StationVisitorSocialSystem _social = default!;
     [Dependency] private readonly StationVisitorHygieneSystem _hygiene = default!;
     [Dependency] private readonly StationVisitorSystem _visitors = default!;
+    [Dependency] private readonly StationVisitorTraitorSystem _traitors = default!;
 
     private DriveEntry[] _pyramid = [];
     private readonly Dictionary<VisitorDrive, DriveEntry> _entries = new();
@@ -57,6 +58,9 @@ public sealed class StationVisitorDriveSystem : EntitySystem
         // Highest need first. A higher entry interrupts a lower one unless it is patient, never the reverse.
         _pyramid =
         [
+            // A revealed traitor has only its role left. Its goal is a trip like any other, and the first HTN branch fights.
+            new(VisitorDrive.Traitor, _traitors.IsRevealed, _traitors.FindGoal, _traitors.GoalStep, _traitors.StopGoal, Retry: 5f),
+
             // A leaving visitor does nothing else.
             new(VisitorDrive.Leave, _visitors.WantsLeave, _visitors.FindLeave, _visitors.LeaveStep, _visitors.StopLeave, Retry: 5f),
 
@@ -137,6 +141,13 @@ public sealed class StationVisitorDriveSystem : EntitySystem
             && _timing.CurTime - drive.Since > TimeSpan.FromSeconds(_entries[drive.Current].Limit))
         {
             Drop(uid, visitor, drive, OverdueBlock);
+        }
+
+        // A failed goal is tried again. Meanwhile a traitor does not go back to the life of a guest.
+        if (IsBlocked(drive, VisitorDrive.Traitor) && _traitors.IsRevealed(uid))
+        {
+            Switch(uid, visitor, drive, VisitorDrive.None, false);
+            return;
         }
 
         foreach (var entry in _pyramid)
@@ -368,9 +379,22 @@ public sealed class StationVisitorDriveSystem : EntitySystem
         drive.Detours = 0;
         drive.NextGoalCheck = _timing.CurTime + GoalCheckTime;
         drive.Legs.Clear();
-        drive.ViaCorridors = _corridors.IsFar(uid, goal) && _corridors.TryBuildPath(uid, goal, drive.Blocked, drive.Legs);
-        if (!drive.ViaCorridors)
-            drive.Legs.Add(new VisitorLeg(goal));
+        drive.ViaCorridors = false;
+        if (drive.Route.Count > 0)
+        {
+            foreach (var stop in drive.Route)
+            {
+                drive.Legs.Add(new VisitorLeg(stop));
+            }
+
+            drive.Route.Clear();
+        }
+        else
+        {
+            drive.ViaCorridors = _corridors.IsFar(uid, goal) && _corridors.TryBuildPath(uid, goal, drive.Blocked, drive.Legs);
+            if (!drive.ViaCorridors)
+                drive.Legs.Add(new VisitorLeg(goal));
+        }
 
         // An escape has already accepted its target, and it must not wait for another check.
         if (!Nullable.Equals(visitor.TravelTarget, drive.Legs[0].Place))

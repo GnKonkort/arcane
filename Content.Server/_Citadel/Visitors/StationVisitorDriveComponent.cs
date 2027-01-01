@@ -8,6 +8,7 @@ namespace Content.Server._Citadel.Visitors;
 public enum VisitorDrive : byte
 {
     None,
+    Traitor,
     Leave,
     Threat,
     Danger,
@@ -66,6 +67,12 @@ public sealed partial class StationVisitorDriveComponent : Component
 
     [ViewVariables]
     public TimeSpan Since;
+
+    /// <summary>
+    /// A way that the need has already worked out for its next trip, as a chain of short walks.
+    /// </summary>
+    [ViewVariables]
+    public List<EntityCoordinates> Route = new();
 
     [ViewVariables]
     public TimeSpan NextCheck;

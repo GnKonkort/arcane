@@ -55,9 +55,7 @@
     stripTime: 3
     uiWindowPos: 2,0
     strippingWindowPos: 2,5
-    dependsOn: jumpsuit
-    dependsOnComponents:
-    - type: AllowSuitStorage
+    # модифицированно Citadel: suit storage no longer depends on worn clothing
     displayName: Suit Storage
   - name: back
     slotTexture: back

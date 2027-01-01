@@ -1,0 +1,14 @@
+ent-NpcSyndicatePortal = redspace breach
+    .desc = Something on the other side is getting ready to step through. Break it before it does.
+ent-MobGorlexNpcDrozd = Gorlex operative
+    .desc = { ent-MobSyndicateFootsoldier.desc }
+ent-MobGorlexNpcC20r = Gorlex operative
+    .desc = { ent-MobSyndicateFootsoldier.desc }
+ent-MobGorlexNpcBulldog = Gorlex operative
+    .desc = { ent-MobSyndicateFootsoldier.desc }
+ent-MobGorlexNpcBrawlerShield = Gorlex brawler
+    .desc = { ent-MobSyndicateFootsoldier.desc }
+ent-MobGorlexNpcBrawlerDouble = Gorlex brawler
+    .desc = { ent-MobSyndicateFootsoldier.desc }
+ent-MobGorlexNpcMedic = Gorlex corpsman
+    .desc = { ent-MobSyndicateFootsoldier.desc }

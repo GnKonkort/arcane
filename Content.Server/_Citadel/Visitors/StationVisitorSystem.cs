@@ -5,6 +5,7 @@ using Content.Server.AlertLevel;
 using Content.Server.Atmos.EntitySystems;
 using Content.Server.Cargo.Components;
 using Content.Server.Humanoid;
+using Content.Server.NPC;
 using Content.Server.NPC.HTN;
 using Content.Server.Shuttles.Components;
 using Content.Server.Shuttles.Systems;
@@ -116,6 +117,7 @@ public sealed partial class StationVisitorSystem : EntitySystem
     [Dependency] private readonly StationVisitorDriveSystem _drives = default!;
     [Dependency] private readonly LodgerMonitorSystem _lodgers = default!;
     [Dependency] private readonly StationVisitorOrderSystem _orders = default!;
+    [Dependency] private readonly StationVisitorTraitorSystem _traitors = default!;
 
     public override void Initialize()
     {
@@ -165,6 +167,13 @@ public sealed partial class StationVisitorSystem : EntitySystem
         {
             if (!_mobState.IsAlive(uid))
                 continue;
+
+            if (_traitors.IsRevealed(uid))
+            {
+                _drives.Tick(uid, visitor);
+                SyncBlackboard((uid, visitor));
+                continue;
+            }
 
             UpdateMedicine(uid, visitor);
             UpdateTransport(uid, visitor, xform);
@@ -294,6 +303,10 @@ public sealed partial class StationVisitorSystem : EntitySystem
 
     private bool BelongsToStation(EntityUid uid, StationVisitorComponent visitor, TransformComponent xform, EntityUid station)
     {
+        // A revealed traitor is nobody's guest any more.
+        if (_traitors.IsLost(uid))
+            return false;
+
         if (visitor.Station == station)
             return true;
 
@@ -450,6 +463,7 @@ public sealed partial class StationVisitorSystem : EntitySystem
         PickVisitMeal(uid, visitor);
         _mind.InitializeVisitor(uid);
         _needs.InitializeVisitor(uid);
+        _traitors.TryAssign(uid, station);
         return uid;
     }
 
@@ -1003,7 +1017,7 @@ public sealed partial class StationVisitorSystem : EntitySystem
 
     private void OnFollow(Entity<StationVisitorComponent> ent, ref StationVisitorFollowMessage args)
     {
-        if (ent.Comp.Leaving)
+        if (ent.Comp.Leaving || _traitors.IsRevealed(ent))
             return;
 
         ent.Comp.FollowTarget = args.Actor;
@@ -1040,7 +1054,7 @@ public sealed partial class StationVisitorSystem : EntitySystem
 
     private void OnInteractUsing(Entity<StationVisitorComponent> ent, ref InteractUsingEvent args)
     {
-        if (args.Handled || ent.Comp.Leaving)
+        if (args.Handled || ent.Comp.Leaving || _traitors.IsRevealed(ent))
             return;
 
         var used = args.Used;
@@ -1278,6 +1292,9 @@ public sealed partial class StationVisitorSystem : EntitySystem
 
     private void BeginLeave(Entity<StationVisitorComponent> ent, bool answer = false)
     {
+        if (_traitors.IsLost(ent))
+            return;
+
         ent.Comp.Leaving = true;
         ent.Comp.FollowTarget = null;
         _orders.Cancel(ent);
@@ -1420,13 +1437,74 @@ public sealed partial class StationVisitorSystem : EntitySystem
 
     public void SendVisitorToCryo(EntityUid uid)
     {
-        if (!TryComp<StationVisitorComponent>(uid, out var visitor) || visitor.Leaving)
+        if (!TryComp<StationVisitorComponent>(uid, out var visitor) || visitor.Leaving || _traitors.IsLost(uid))
             return;
 
         visitor.Recalled = true;
         visitor.RecallDeadline = _timing.CurTime + TimeSpan.FromSeconds(90);
         BeginLeave((uid, visitor));
         _speed.RefreshMovementSpeedModifiers(uid);
+    }
+
+    /// <summary>
+    /// Ends everything the visitor was doing as a guest, because it is about to act as a traitor.
+    /// </summary>
+    public void DropMask(Entity<StationVisitorComponent> ent)
+    {
+        _orders.Cancel(ent);
+        _social.EndCompany(ent);
+        _lodgers.HandleVisitorDeath(ent);
+        StandUp(ent);
+
+        // From now on neither its deeds nor its death say anything about the service on the station.
+        ent.Comp.PopularitySettled = true;
+        ent.Comp.FollowTarget = null;
+        ent.Comp.TravelTarget = null;
+        ent.Comp.TravelEntity = null;
+        ent.Comp.BlackboardReady = false;
+        if (!TryComp<HTNComponent>(ent, out var htn))
+            return;
+
+        htn.Blackboard.Remove<bool>(NPCBlackboard.NavPreferPublic);
+        EndPlan(ent);
+    }
+
+    /// <summary>
+    /// The opposite of <see cref="DropMask"/>: the visitor goes back to the habits of a guest.
+    /// </summary>
+    public void PutOnMask(EntityUid uid)
+    {
+        if (TryComp<HTNComponent>(uid, out var htn))
+            htn.Blackboard.SetValue(NPCBlackboard.NavPreferPublic, true);
+
+        EndPlan(uid);
+    }
+
+    /// <summary>
+    /// A running plan is replaced only by one from an earlier branch. This ends it, so the visitor decides anew at once.
+    /// </summary>
+    public void EndPlan(EntityUid uid)
+    {
+        if (!TryComp<HTNComponent>(uid, out var htn))
+            return;
+
+        if (htn.Plan != null)
+        {
+            _htn.ShutdownTask(htn.Plan.CurrentOperator, htn.Blackboard, HTNOperatorStatus.Failed);
+            _htn.ShutdownPlan(htn);
+        }
+
+        _htn.Replan(htn);
+    }
+
+    /// <summary>
+    /// Gives the visitor another name, on its card too.
+    /// </summary>
+    public void Rename(EntityUid uid, string name)
+    {
+        _meta.SetEntityName(uid, name);
+        if (_inventory.TryGetSlotEntity(uid, "id", out var idSlot) && _idCard.TryGetIdCard(idSlot.Value, out var card))
+            _idCard.TryChangeFullName(card.Owner, name, card.Comp);
     }
 
     private void SyncBlackboard(Entity<StationVisitorComponent> ent)

@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+- type: entity
+  name: syndicate field medic
+  parent: MobSyndicateFootsoldier
+  id: MobSyndicateFootsoldierMedic
+  components:
+  - type: Loadout
+    prototypes: [SyndicateFootsoldierMedicGear]
+  - type: NpcMedic
+
+# The same outfit as SyndicateFootsoldierGearRuin plus medical supplies.
+- type: startingGear
+  id: SyndicateFootsoldierMedicGear
+  equipment:
+    jumpsuit: ClothingUniformJumpsuitOperative
+    head: ClothingHeadHelmetSwatSyndicate
+    mask: ClothingMaskGasSyndicate
+    outerClothing: ClothingOuterArmorBasic
+    gloves: ClothingHandsGlovesCombat
+    back: ClothingBackpack
+    shoes: ClothingShoesBootsCombat
+    id: SyndiPDA
+  inhand:
+  - WeaponPistolViper
+  storage:
+    back:
+    - BoxSurvivalSlots
+    - DefibrillatorSyndicate
+    - Brutepack
+    - Ointment
+    - Gauze
+    - Bloodpack
+    - EmergencyMedipen
+    - EmergencyMedipen
+
+- type: soundCollection
+  id: NpcSurgery
+  files:
+  - /Audio/_Shitmed/Medical/Surgery/bone_saw.ogg
+  - /Audio/_Shitmed/Medical/Surgery/bone_setter.ogg
+  - /Audio/_Shitmed/Medical/Surgery/cautery1.ogg
+  - /Audio/_Shitmed/Medical/Surgery/cautery2.ogg
+  - /Audio/_Shitmed/Medical/Surgery/hemostat1.ogg
+  - /Audio/_Shitmed/Medical/Surgery/organ1.ogg
+  - /Audio/_Shitmed/Medical/Surgery/organ2.ogg
+  - /Audio/_Shitmed/Medical/Surgery/retractor1.ogg
+  - /Audio/_Shitmed/Medical/Surgery/retractor2.ogg
+  - /Audio/_Shitmed/Medical/Surgery/saw.ogg
+  - /Audio/_Shitmed/Medical/Surgery/scalpel1.ogg
+  - /Audio/_Shitmed/Medical/Surgery/scalpel2.ogg

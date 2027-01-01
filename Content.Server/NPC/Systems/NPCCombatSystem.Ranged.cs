@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+using Content.Server._Citadel.NPC; // модифицированно Citadel
 using Content.Server.NPC.Components;
 using Content.Shared._Goobstation.Weapons.SmartGun;
 using Content.Shared.CombatMode;
@@ -18,6 +19,8 @@ public sealed partial class NPCCombatSystem
     [Dependency] private readonly SharedCombatModeSystem _combat = default!;
     [Dependency] private readonly RotateToFaceSystem _rotate = default!;
     [Dependency] private readonly SharedLaserPointerSystem _pointer = default!; // Goobstation
+    [Dependency] private readonly NpcCombatGunSystem _npcGuns = default!; // модифицированно Citadel
+    [Dependency] private readonly NpcSquadSystem _npcSquads = default!; // модифицированно Citadel
 
     private EntityQuery<CombatModeComponent> _combatQuery;
     private EntityQuery<NPCSteeringComponent> _steeringQuery;
@@ -213,9 +216,16 @@ public sealed partial class NPCCombatSystem
 
             // TODO: Check if we can face
 
-            if (!Enabled || !_gun.CanShoot(gun))
+            if (!Enabled || !_gun.CanShoot(gun) || !_npcGuns.CanFire(gun)) // модифицированно Citadel
             {
                 UpdatePointerLine(); // Goobstation
+                continue;
+            }
+
+            // модифицированно Citadel: hold fire while a squad mate is in the way
+            if (_npcSquads.IsMateInLine(uid, new MapCoordinates(worldPos, xform.MapID), new MapCoordinates(targetPos, xform.MapID)))
+            {
+                UpdatePointerLine();
                 continue;
             }
 

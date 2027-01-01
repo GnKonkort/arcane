@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# The disk that a Syndicate squad brings along. It is not the station's disk: no objective, no respawn, no warp point.
+
+- type: entity
+  parent: BaseItem
+  id: NpcNukeDisk
+  name: blood-red authentication disk
+  description: A forged nuclear authentication disk. Whoever made it wanted a bomb to accept it once.
+  components:
+  - type: NukeDisk
+  - type: Sprite
+    sprite: Objects/Misc/nukedisk.rsi
+    state: icon
+    color: "#ff7070"

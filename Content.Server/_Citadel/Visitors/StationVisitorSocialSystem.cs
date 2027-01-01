@@ -58,6 +58,7 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
     [Dependency] private readonly MobStateSystem _mobState = default!;
     [Dependency] private readonly StationSystem _stations = default!;
     [Dependency] private readonly StationVisitorSystem _visitors = default!;
+    [Dependency] private readonly StationVisitorTraitorSystem _traitors = default!;
     [Dependency] private readonly HumanoidAppearanceSystem _humanoid = default!;
     [Dependency] private readonly SharedErpPanelSystem _erp = default!;
     [Dependency] private readonly ErpJumpsuitFlySystem _fly = default!;
@@ -94,7 +95,7 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
         var query = EntityQueryEnumerator<StationVisitorComponent, StationVisitorSocialComponent, TransformComponent>();
         while (query.MoveNext(out var uid, out var visitor, out var social, out var xform))
         {
-            if (!_mobState.IsAlive(uid))
+            if (!_mobState.IsAlive(uid) || _traitors.IsRevealed(uid))
                 continue;
 
             UpdateHold(uid, visitor, social, xform);
@@ -152,7 +153,7 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
         if (!TryComp<StationVisitorSocialComponent>(visitor, out var social))
             return false;
 
-        return social.Hostile || GetReputation(social, user) <= StationVisitorReputation.Hostile;
+        return _traitors.IsRevealed(visitor) || social.Hostile || GetReputation(social, user) <= StationVisitorReputation.Hostile;
     }
 
     public void InitializeVisitor(EntityUid uid, EntityUid? station)
@@ -212,7 +213,7 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
         var query = EntityQueryEnumerator<StationVisitorComponent, StationVisitorSocialComponent, TransformComponent>();
         while (query.MoveNext(out var uid, out var visitor, out var social, out var xform))
         {
-            if ((visitor.Station ?? _stations.GetOwningStation(uid, xform)) != station)
+            if ((visitor.Station ?? _stations.GetOwningStation(uid, xform)) != station || _traitors.IsLost(uid))
                 continue;
 
             var rep = GetReputation(social, key, station);
@@ -421,7 +422,7 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
 
     private void BeginWatch(EntityUid uid, StationVisitorSocialComponent social, EntityUid target)
     {
-        if (social.TalkUser != null || social.ErpPartner != null || social.Topic == "Sex")
+        if (social.TalkUser != null || social.ErpPartner != null || social.Topic == "Sex" || _traitors.IsRevealed(uid))
             return;
 
         if (_timing.CurTime < social.NextWatchAllowed)
@@ -556,7 +557,7 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
 
     private void OnDamage(Entity<StationVisitorComponent> ent, ref DamageChangedEvent args)
     {
-        if (!args.DamageIncreased || args.DamageDelta == null)
+        if (!args.DamageIncreased || args.DamageDelta == null || _traitors.IsRevealed(ent))
             return;
 
         // Hunger hurts in small doses without an attacker, and food is the cure for that.
@@ -1245,6 +1246,10 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
 
     private void BecomeHostile(Entity<StationVisitorComponent> visitor, StationVisitorSocialComponent social, EntityUid target)
     {
+        // It fights with its own plan already, and that plan does not end after a few seconds.
+        if (_traitors.IsRevealed(visitor))
+            return;
+
         InterruptSex(visitor);
         EndDialogue(visitor);
         social.Hostile = true;
@@ -1263,6 +1268,23 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
         }
 
         _speech.Answer(visitor, "hostile", target);
+    }
+
+    /// <summary>
+    /// Ends talk, sex, watching, and a short fight, and gives the visitor back to its usual plan.
+    /// </summary>
+    public void EndCompany(EntityUid uid)
+    {
+        InterruptSex(uid);
+        EndDialogue(uid);
+        ReleaseHold(uid);
+        if (!TryComp<StationVisitorSocialComponent>(uid, out var social))
+            return;
+
+        social.Hostile = false;
+        social.HostileTarget = null;
+        SetHtn(uid, true);
+        RestoreVisitorTask(uid);
     }
 
     private void SetHtn(EntityUid uid, bool enabled)

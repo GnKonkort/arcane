@@ -1,6 +1,8 @@
 using System.Linq;
 using Content.Shared.Hands.EntitySystems;
 using Content.Shared.Inventory;
+using Content.Shared.Inventory.VirtualItem;
+using Content.Shared.Item;
 using Content.Shared.Storage;
 using Content.Shared.Storage.EntitySystems;
 using Robust.Shared.Containers;
@@ -14,12 +16,18 @@ public sealed class NpcInventorySystem : EntitySystem
 {
     private static readonly string[] StowSlots = ["belt", "back", "suitstorage"];
     private static readonly string[] PocketSlots = ["pocket1", "pocket2"];
+    private static readonly string[] StoreSlots = ["back", "belt", "suitstorage"];
+
+    // The back comes first; pockets follow, and the belt is the last place that is worn openly.
+    private static readonly string[] BackSlots = ["suitstorage", "back"];
 
     [Dependency] private readonly SharedHandsSystem _hands = default!;
     [Dependency] private readonly InventorySystem _inventory = default!;
     [Dependency] private readonly SharedStorageSystem _storage = default!;
     [Dependency] private readonly SharedTransformSystem _transform = default!;
     [Dependency] private readonly SharedContainerSystem _containers = default!;
+    [Dependency] private readonly SharedItemSystem _items = default!;
+    [Dependency] private readonly NpcGunDebugSystem _debug = default!;
 
     public bool TryTakeFrom(EntityUid npc, EntityUid giver, EntityUid item)
     {
@@ -33,10 +41,9 @@ public sealed class NpcInventorySystem : EntitySystem
             _transform.SetCoordinates(item, Transform(npc).Coordinates);
         }
 
-        if (TryHold(npc, item) || TryStow(npc, item))
-            return true;
-
-        return Exists(item) && !_hands.IsHolding(giver, item);
+        var taken = TryHold(npc, item) || TryStow(npc, item);
+        _debug.LogAction(npc, "take-from", item, taken ? "ok" : "failed");
+        return taken || Exists(item) && !_hands.IsHolding(giver, item);
     }
 
     public bool TryPickupLoose(EntityUid npc, EntityUid item)
@@ -47,7 +54,9 @@ public sealed class NpcInventorySystem : EntitySystem
         if (!_transform.InRange(npc, item, 2.8f))
             return false;
 
-        return TryHold(npc, item) || TryStow(npc, item);
+        var picked = TryHold(npc, item) || TryStow(npc, item);
+        _debug.LogAction(npc, "pickup-loose", item, picked ? "ok" : "failed");
+        return picked;
     }
 
     /// <summary>
@@ -55,7 +64,9 @@ public sealed class NpcInventorySystem : EntitySystem
     /// </summary>
     public bool TryPutDown(EntityUid npc, EntityUid item)
     {
-        return _hands.IsHolding(npc, item) && _hands.TryDrop(npc, item, Transform(npc).Coordinates, checkActionBlocker: false);
+        var dropped = _hands.IsHolding(npc, item) && _hands.TryDrop(npc, item, Transform(npc).Coordinates, checkActionBlocker: false);
+        _debug.LogAction(npc, "put-down", item, dropped ? "ok" : "failed");
+        return dropped;
     }
 
     public bool IsHolding(EntityUid npc, EntityUid item)
@@ -69,12 +80,20 @@ public sealed class NpcInventorySystem : EntitySystem
             return true;
 
         if (_hands.TryPickupAnyHand(npc, item, checkActionBlocker: false))
+        {
+            _debug.LogAction(npc, "hold", item, "picked up");
             return true;
+        }
 
         if (_hands.TryGetEmptyHand(npc, out _) || !TryFreeHand(npc))
+        {
+            _debug.LogAction(npc, "hold-failed", item, "no free hand");
             return false;
+        }
 
-        return _hands.TryPickupAnyHand(npc, item, checkActionBlocker: false);
+        var held = _hands.TryPickupAnyHand(npc, item, checkActionBlocker: false);
+        _debug.LogAction(npc, held ? "hold" : "hold-failed", item, held ? "picked up after free hand" : "pickup failed");
+        return held;
     }
 
     /// <summary>
@@ -97,7 +116,10 @@ public sealed class NpcInventorySystem : EntitySystem
                 return true;
 
             if (_storage.Insert(container.Value, item, out _, user: npc, storageComp: storage, playSound: false))
+            {
+                _debug.LogAction(npc, "stow", item, $"slot={slot}");
                 return true;
+            }
         }
 
         foreach (var slot in PocketSlots)
@@ -110,7 +132,10 @@ public sealed class NpcInventorySystem : EntitySystem
             }
 
             if (_inventory.TryEquip(npc, item, slot, silent: true, force: true))
+            {
+                _debug.LogAction(npc, "stow", item, $"slot={slot}");
                 return true;
+            }
         }
 
         if (_hands.IsHolding(npc, item))
@@ -128,7 +153,7 @@ public sealed class NpcInventorySystem : EntitySystem
         if (TerminatingOrDeleted(item))
             return false;
 
-        if (IsWornOrCarried(npc, item) || TryStoreOnly(npc, item))
+        if (IsWornOrCarried(npc, item) || TryStore(npc, item))
             return true;
 
         if (_hands.TryPickupAnyHand(npc, item, checkActionBlocker: false))
@@ -136,16 +161,95 @@ public sealed class NpcInventorySystem : EntitySystem
 
         foreach (var held in _hands.EnumerateHeld(npc).ToArray())
         {
-            if (TryStoreOnly(npc, held) && _hands.TryPickupAnyHand(npc, item, checkActionBlocker: false))
+            if (TryStore(npc, held) && _hands.TryPickupAnyHand(npc, item, checkActionBlocker: false))
                 return true;
         }
 
         return false;
     }
 
-    private bool TryStoreOnly(EntityUid npc, EntityUid item)
+    /// <summary>
+    /// True when a bag or a pocket has room for the item. Distance to the item does not matter.
+    /// </summary>
+    public bool CanStore(EntityUid npc, EntityUid item)
     {
-        foreach (var slot in new[] { "back", "belt", "suitstorage" })
+        return CanPocket(npc, item) || CanBag(npc, item);
+    }
+
+    private bool CanBag(EntityUid npc, EntityUid item)
+    {
+        foreach (var slot in StoreSlots)
+        {
+            if (_inventory.TryGetSlotEntity(npc, slot, out var container)
+                && container != item
+                && TryComp<StorageComponent>(container, out var storage)
+                && _storage.CanInsert(container.Value, item, out _, storage, ignoreStacks: true))
+                return true;
+        }
+
+        return false;
+    }
+
+    private bool CanPocket(EntityUid npc, EntityUid item)
+    {
+        return TryComp<ItemComponent>(item, out var itemComp)
+            && _items.GetSizePrototype(itemComp.Size) <= _items.GetSizePrototype(InventorySystem.PocketableItemSize)
+            && PocketSlots.Any(slot => IsFreeSlot(npc, slot));
+    }
+
+    private bool TryPocket(EntityUid npc, EntityUid item)
+    {
+        if (!CanPocket(npc, item))
+            return false;
+
+        // The size and the slot are checked above. Forcing skips the reach check, the caller has already made it.
+        return PocketSlots.Any(slot => IsFreeSlot(npc, slot) && _inventory.TryEquip(npc, item, slot, silent: true, force: true));
+    }
+
+    private bool IsFreeSlot(EntityUid npc, string slot)
+    {
+        return _inventory.TryGetSlot(npc, slot, out var definition)
+            && (definition.DependsOn == null || _inventory.TryGetSlotEntity(npc, definition.DependsOn, out _))
+            && !_inventory.TryGetSlotEntity(npc, slot, out _);
+    }
+
+    private bool CanWear(EntityUid npc, EntityUid item, string slot)
+    {
+        return IsFreeSlot(npc, slot) && _inventory.CanEquip(npc, item, slot, out _);
+    }
+
+    public bool CanHolster(EntityUid npc, EntityUid item)
+    {
+        return _hands.IsHolding(npc, item, out var hand)
+            && _hands.CanDropHeld(npc, hand, checkActionBlocker: false)
+            && (BackSlots.Any(slot => CanWear(npc, item, slot)) || CanWear(npc, item, "belt") || CanStore(npc, item));
+    }
+
+    /// <summary>
+    /// Moves a held item onto the back, then into a pocket, onto the belt, or into a bag.
+    /// </summary>
+    public bool TryHolster(EntityUid npc, EntityUid item)
+    {
+        if (!CanHolster(npc, item))
+            return false;
+
+        return BackSlots.Any(slot => TryWear(npc, item, slot))
+            || TryPocket(npc, item)
+            || TryWear(npc, item, "belt")
+            || TryStore(npc, item);
+    }
+
+    private bool TryWear(EntityUid npc, EntityUid item, string slot)
+    {
+        return CanWear(npc, item, slot) && _inventory.TryEquip(npc, item, slot, silent: true);
+    }
+
+    /// <summary>
+    /// Puts an item into a bag or a fitting pocket, never into a hand.
+    /// </summary>
+    public bool TryStore(EntityUid npc, EntityUid item)
+    {
+        foreach (var slot in StoreSlots)
         {
             if (_inventory.TryGetSlotEntity(npc, slot, out var container)
                 && TryComp<StorageComponent>(container, out var storage)
@@ -154,13 +258,16 @@ public sealed class NpcInventorySystem : EntitySystem
                 return true;
         }
 
-        foreach (var slot in PocketSlots)
-        {
-            if (!_inventory.TryGetSlotEntity(npc, slot, out _) && _inventory.TryEquip(npc, item, slot, silent: true))
-                return true;
-        }
+        return TryPocket(npc, item);
+    }
 
-        return false;
+    /// <summary>
+    /// Takes an item out of a hand, a slot, or a bag, whoever it belongs to. The caller moves it on at once.
+    /// </summary>
+    public void Free(EntityUid item)
+    {
+        if (_containers.TryGetContainingContainer(item, out var container))
+            _containers.Remove(item, container, force: true);
     }
 
     public bool IsWornOrCarried(EntityUid npc, EntityUid item)
@@ -179,22 +286,41 @@ public sealed class NpcInventorySystem : EntitySystem
     public bool TryBringToHand(EntityUid npc, EntityUid item)
     {
         if (_hands.IsHolding(npc, item))
+        {
+            _debug.LogAction(npc, "draw-from-inventory", item, "already held");
             return true;
+        }
+
+        _debug.LogAction(npc, "draw-from-inventory-begin", item);
 
         if (!_hands.TryGetEmptyHand(npc, out _) && !TryFreeHand(npc))
+        {
+            _debug.LogAction(npc, "draw-from-inventory-failed", item, "no free hand");
             return false;
+        }
 
         if (!_containers.TryGetContainingContainer(item, out var container))
-            return TryHold(npc, item);
+        {
+            var heldLoose = TryHold(npc, item);
+            _debug.LogAction(npc, heldLoose ? "draw-from-inventory" : "draw-from-inventory-failed", item, "loose");
+            return heldLoose;
+        }
 
         if (_hands.TryPickupAnyHand(npc, item, checkActionBlocker: false))
+        {
+            _debug.LogAction(npc, "draw-from-inventory", item, "from container");
             return true;
+        }
 
         _containers.Remove(item, container, force: true);
         if (_hands.TryPickupAnyHand(npc, item, checkActionBlocker: false))
+        {
+            _debug.LogAction(npc, "draw-from-inventory", item, "force removed then held");
             return true;
+        }
 
         _containers.Insert(item, container, force: true);
+        _debug.LogAction(npc, "draw-from-inventory-failed", item, "returned to container");
         return false;
     }
 
@@ -226,9 +352,15 @@ public sealed class NpcInventorySystem : EntitySystem
 
         foreach (var slot in StowSlots)
         {
-            if (!_inventory.TryGetSlotEntity(npc, slot, out var container)
-                || !TryComp<StorageComponent>(container, out var storage))
+            if (!_inventory.TryGetSlotEntity(npc, slot, out var container))
                 continue;
+
+            // A gun or another single item can hang in the slot itself.
+            if (!TryComp<StorageComponent>(container, out var storage))
+            {
+                yield return container.Value;
+                continue;
+            }
 
             foreach (var stored in storage.Container.ContainedEntities)
                 yield return stored;
@@ -261,7 +393,28 @@ public sealed class NpcInventorySystem : EntitySystem
             TryStow(npc, held);
     }
 
-    private bool TryFreeHand(EntityUid npc)
+    /// <summary>
+    /// Frees every hand except the one holding <paramref name="keep"/>.
+    /// Prefers pockets, belt, and bag; drops only when nothing can store the item.
+    /// </summary>
+    public bool TryFreeHandsExcept(EntityUid npc, EntityUid keep)
+    {
+        foreach (var held in _hands.EnumerateHeld(npc).ToArray())
+        {
+            if (held == keep || HasComp<VirtualItemComponent>(held))
+                continue;
+
+            if (TryStow(npc, held) && !_hands.IsHolding(npc, held))
+                continue;
+
+            _debug.LogAction(npc, "free-hands-drop", held);
+            _hands.TryDrop(npc, held, checkActionBlocker: false);
+        }
+
+        return _hands.TryGetEmptyHand(npc, out _);
+    }
+
+    public bool TryFreeHand(EntityUid npc)
     {
         foreach (var held in _hands.EnumerateHeld(npc).ToArray())
         {

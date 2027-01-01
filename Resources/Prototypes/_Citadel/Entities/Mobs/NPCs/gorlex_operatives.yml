@@ -1,0 +1,152 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# The last squad of the syndicate portal. These are NPCs only, the nuclear operatives game rule is not involved.
+
+- type: entity
+  abstract: true
+  parent: MobSyndicateFootsoldier
+  id: MobGorlexNpcBase
+
+- type: entity
+  name: gorlex operative
+  parent: MobGorlexNpcBase
+  id: MobGorlexNpcDrozd
+  components:
+  - type: Loadout
+    prototypes: [GorlexNpcDrozdGear]
+
+- type: entity
+  name: gorlex operative
+  parent: MobGorlexNpcBase
+  id: MobGorlexNpcC20r
+  components:
+  - type: Loadout
+    prototypes: [GorlexNpcC20rGear]
+
+- type: entity
+  name: gorlex operative
+  parent: MobGorlexNpcBase
+  id: MobGorlexNpcBulldog
+  components:
+  - type: Loadout
+    prototypes: [GorlexNpcBulldogGear]
+
+- type: entity
+  name: gorlex brawler
+  parent: MobGorlexNpcBase
+  id: MobGorlexNpcBrawlerShield
+  components:
+  - type: Loadout
+    prototypes: [GorlexNpcBrawlerShieldGear]
+  - type: NpcBrawler
+
+- type: entity
+  name: gorlex brawler
+  parent: MobGorlexNpcBase
+  id: MobGorlexNpcBrawlerDouble
+  components:
+  - type: Loadout
+    prototypes: [GorlexNpcBrawlerDoubleGear]
+  - type: NpcBrawler
+
+- type: entity
+  name: gorlex corpsman
+  parent: MobGorlexNpcBase
+  id: MobGorlexNpcMedic
+  components:
+  - type: Loadout
+    prototypes: [GorlexNpcMedicGear]
+  - type: NpcMedic
+
+- type: startingGear
+  id: GorlexNpcGearBase
+  equipment:
+    mask: ClothingMaskGasSyndicate
+    eyes: ClothingEyesHudSyndicate
+    jumpsuit: ClothingUniformJumpsuitOperative
+    shoes: ClothingShoesBootsMagSyndie
+    gloves: ClothingHandsGlovesCombat
+    back: ClothingBackpackDuffelSyndicate
+    outerClothing: ClothingOuterHardsuitSyndie
+    head: ClothingHeadHelmetHardsuitSyndie
+    id: SyndiPDA
+
+- type: startingGear
+  id: GorlexNpcDrozdGear
+  parent: GorlexNpcGearBase
+  inhand:
+  - WeaponSubMachineGunDrozd
+  storage:
+    back:
+    - MagazinePistolSubMachineGun
+    - MagazinePistolSubMachineGun
+    - MagazinePistolSubMachineGun
+    - MagazineBoxPistol
+
+- type: startingGear
+  id: GorlexNpcC20rGear
+  parent: GorlexNpcGearBase
+  inhand:
+  - WeaponSubMachineGunC20r
+  storage:
+    back:
+    - MagazinePistolSubMachineGun
+    - MagazinePistolSubMachineGun
+    - MagazinePistolSubMachineGun
+    - MagazineBoxPistol
+
+- type: startingGear
+  id: GorlexNpcBulldogGear
+  parent: GorlexNpcGearBase
+  inhand:
+  - WeaponShotgunBulldog
+  storage:
+    back:
+    - MagazineShotgun
+    - MagazineShotgun
+    - MagazineShotgun
+    - BoxLethalshot
+
+- type: startingGear
+  id: GorlexNpcBrawlerShieldGear
+  parent: GorlexNpcGearBase
+  inhand:
+  - EnergySword
+  - EnergyShield
+  storage:
+    back:
+    - StimpackMini
+    - StimpackMini
+    - StimpackMini
+
+- type: startingGear
+  id: GorlexNpcBrawlerDoubleGear
+  parent: GorlexNpcGearBase
+  inhand:
+  - EnergySwordDouble
+  storage:
+    back:
+    - StimpackMini
+    - StimpackMini
+    - StimpackMini
+
+- type: startingGear
+  id: GorlexNpcMedicGear
+  parent: GorlexNpcGearBase
+  equipment:
+    back: ClothingBackpackDuffelSyndicateMedical
+    outerClothing: ClothingOuterHardsuitSyndieMedic
+    head: ClothingHeadHelmetHardsuitSyndieMedic
+  inhand:
+  - WeaponPistolViper
+  storage:
+    back:
+    - DefibrillatorSyndicate
+    - MedkitCombatAdvancedFilled
+    - MedicatedSuture
+    - AdvancedRegenerativeMeshOpened
+    - Gauze
+    - Bloodpack
+    - EmergencyMedipen
+    - EmergencyMedipen
+    - MagazinePistol
+    - MagazinePistol

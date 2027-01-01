@@ -66,6 +66,7 @@ public sealed partial class StationVisitorSpeechSystem : EntitySystem
     [Dependency] private readonly StationVisitorDriveSystem _drives = default!;
     [Dependency] private readonly StationVisitorMindSystem _mind = default!;
     [Dependency] private readonly StationVisitorSocialSystem _social = default!;
+    [Dependency] private readonly StationVisitorTraitorSystem _traitors = default!;
 
     private readonly Dictionary<string, int> _counts = new();
     private readonly List<HeardLine> _heard = new();
@@ -81,7 +82,7 @@ public sealed partial class StationVisitorSpeechSystem : EntitySystem
         var query = EntityQueryEnumerator<StationVisitorComponent, StationVisitorSocialComponent>();
         while (query.MoveNext(out var uid, out var visitor, out var social))
         {
-            if (!_mobState.IsAlive(uid))
+            if (!_mobState.IsAlive(uid) || _traitors.IsRevealed(uid))
                 continue;
 
             var speech = Speech(uid);

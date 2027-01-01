@@ -495,10 +495,10 @@ namespace Content.Server.NPC.Pathfinding
                 if (TryComp<AirlockComponent>(ent, out var airlock) && airlock.EmergencyAccess)
                     return true;
 
-                if (!_accessQuery.TryGetComponent(ent, out var reader) || !reader.Enabled || reader.AccessLists.Count == 0)
+                if (!_accessQuery.TryGetComponent(ent, out var reader) || !reader.Enabled || reader.AccessLists.Count == 0 && reader.ContainerAccessProvider == null) // Airlocks keep the lists in their electronics.
                     return true;
 
-                if (request.HasAccessCard && _access.IsAllowed(request.AccessTags, Array.Empty<Content.Shared.StationRecords.StationRecordKey>(), ent, reader))
+                if ((request.HasAccessCard || reader.ContainerAccessProvider != null) && _access.IsAllowed(request.AccessTags, Array.Empty<Content.Shared.StationRecords.StationRecordKey>(), ent, reader))
                     return true;
             }
 

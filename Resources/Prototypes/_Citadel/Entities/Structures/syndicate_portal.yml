@@ -1,0 +1,92 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Set up by the infiltrator. It does not teleport anyone, soldiers only come out of it.
+- type: entity
+  id: NpcSyndicatePortal
+  parent: BaseStructure
+  name: redspace breach
+  description: Something on the other side is getting ready to step through. Break it before it does.
+  components:
+  - type: Sprite
+    sprite: /Textures/Effects/portal.rsi
+    layers:
+    - state: portal-red
+  - type: PointLight
+    color: OrangeRed
+    radius: 4
+    energy: 2
+    netsync: false
+  - type: InteractionOutline
+  - type: Fixtures
+    fixtures:
+      portal:
+        shape:
+          !type:PhysShapeAabb
+          bounds: "-0.3,-0.48,0.3,0.48"
+        density: 60
+        layer:
+        - BulletImpassable
+  - type: RequireProjectileTarget
+  - type: Damageable
+    damageContainer: StructuralInorganic
+  - type: Destructible
+    thresholds:
+    - trigger:
+        !type:DamageTrigger
+        damage: 250
+      behaviors:
+      - !type:PlaySoundBehavior
+        sound:
+          path: /Audio/Effects/teleport_departure.ogg
+      - !type:DoActsBehavior
+        acts: [ "Destruction" ]
+  - type: NpcInvasionPortal
+    access:
+    - Maintenance
+    - External
+    - Cargo
+    - Salvage
+    - Medical
+    - Chemistry
+    - Research
+    - Engineering
+    - Atmospherics
+    - Security
+    - Brig
+    - Detective
+    - Service
+    - Bar
+    - Kitchen
+    - Hydroponics
+    - Janitor
+    - Theatre
+    - Chapel
+    - Lawyer
+    ammoBoxes:
+    - MagazineBoxPistol
+    - BoxLethalshot
+    - MagazineBoxRifle
+    - MagazineBoxLightRifle
+    - MagazineBoxMagnum
+    - MagazineBoxCaselessRifle
+    waves:
+    - delay: 3
+      announcement: npc-invasion-announcement-first
+      units:
+      - prototypes: [ MobSyndicateFootsoldier ]
+        amount: 8
+      - prototypes: [ MobSyndicateFootsoldierMedic ]
+    - delay: 480
+      announcement: npc-invasion-announcement-second
+      units:
+      - prototypes: [ MobSyndicateFootsoldier ]
+        amount: 8
+      - prototypes: [ MobSyndicateFootsoldierMedic ]
+    - delay: 480
+      announcement: npc-invasion-announcement-final
+      units:
+      - prototypes: [ MobGorlexNpcDrozd, MobGorlexNpcBulldog, MobGorlexNpcC20r ]
+        amount: 5
+      - prototypes: [ MobGorlexNpcBrawlerShield, MobGorlexNpcBrawlerDouble ]
+        amount: 3
+      - prototypes: [ MobGorlexNpcMedic ]

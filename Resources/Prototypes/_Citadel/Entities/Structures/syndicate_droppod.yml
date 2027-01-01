@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Red drop pods of a Syndicate landing. They only show the fall, NpcWarSystem spawns the soldiers.
+# The sum of the lifetimes up to the open pod is NpcWarSystem.FallTime.
+
+- type: entity
+  parent: SpawnSupplypodAnimation
+  id: NpcSyndicatePodMarker
+  categories: [ HideSpawnMenu ]
+  components:
+  - type: SpawnOnDespawn
+    prototype: NpcSyndicatePodPermaMarker
+
+- type: entity
+  parent: SpawnSupplypodPermaMarkerAnimation
+  id: NpcSyndicatePodPermaMarker
+  categories: [ HideSpawnMenu ]
+  components:
+  - type: SpawnOnTrigger
+    proto: NpcSyndicatePodLanding
+
+- type: entity
+  parent: SpawnSupplypodLandingAnimation
+  id: NpcSyndicatePodLanding
+  categories: [ HideSpawnMenu ]
+  components:
+  - type: Sprite
+    sprite: _Citadel/Objects/Specific/SyndicatePod/landingpod.rsi
+  - type: SpawnOnDespawn
+    prototype: NpcSyndicatePodLanded
+
+- type: entity
+  parent: SpawnSupplypodLanded
+  id: NpcSyndicatePodLanded
+  categories: [ HideSpawnMenu ]
+  components:
+  - type: Sprite
+    sprite: _Citadel/Objects/Specific/SyndicatePod/supplypod.rsi
+  - type: SpawnOnDespawn
+    prototype: NpcSyndicatePodOpen
+
+- type: entity
+  parent: SpawnSupplypodLandedOpening
+  id: NpcSyndicatePodOpen
+  categories: [ HideSpawnMenu ]
+  components:
+  - type: Sprite
+    sprite: _Citadel/Objects/Specific/SyndicatePod/supplypod.rsi
