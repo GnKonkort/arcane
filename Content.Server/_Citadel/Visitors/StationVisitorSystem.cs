@@ -77,6 +77,7 @@ namespace Content.Server._Citadel.Visitors;
 public sealed partial class StationVisitorSystem : EntitySystem
 {
     private const float RecallSpeedMultiplier = 2.4f;
+    private const float PanicSpeedMultiplier = 1.25f;
     private static readonly ProtoId<DamageTypePrototype> BluntDamage = "Blunt";
     [Dependency] private readonly IPrototypeManager _proto = default!;
     [Dependency] private readonly IRobustRandom _random = default!;
@@ -118,26 +119,19 @@ public sealed partial class StationVisitorSystem : EntitySystem
     [Dependency] private readonly LodgerMonitorSystem _lodgers = default!;
     [Dependency] private readonly StationVisitorOrderSystem _orders = default!;
     [Dependency] private readonly StationVisitorTraitorSystem _traitors = default!;
+    [Dependency] private readonly StationVisitorPersonaSystem _persona = default!;
+    [Dependency] private readonly StationVisitorLeisureSystem _leisure = default!;
+    [Dependency] private readonly StationVisitorReviewSystem _reviews = default!;
 
     public override void Initialize()
     {
         SubscribeLocalEvent<StationVisitorSpawnerComponent, MapInitEvent>(OnSpawnerMapInit);
         SubscribeLocalEvent<StationVisitorComponent, MapInitEvent>(OnVisitorMapInit);
-        SubscribeLocalEvent<StationVisitorComponent, GetVerbsEvent<InteractionVerb>>(OnGetVerbs);
         SubscribeLocalEvent<StationVisitorComponent, InteractUsingEvent>(OnInteractUsing);
         SubscribeLocalEvent<StationVisitorComponent, ArousalOrgasmEvent>(OnOrgasm);
         SubscribeLocalEvent<StationVisitorLaundryComponent, WashingMachineWashedEvent>(OnLaundryWashed);
         SubscribeLocalEvent<StationVisitorComponent, RefreshMovementSpeedModifiersEvent>(OnRefreshSpeed);
         SubscribeLocalEvent<StationVisitorComponent, MobStateChangedEvent>(OnVisitorMobState);
-
-        Subs.BuiEvents<StationVisitorComponent>(StationVisitorUiKey.Key, subs =>
-        {
-            subs.Event<StationVisitorAskMessage>(OnAsk);
-            subs.Event<StationVisitorFollowMessage>(OnFollow);
-            subs.Event<StationVisitorStopFollowMessage>(OnStopFollow);
-            subs.Event<StationVisitorLeaveMessage>(OnLeave);
-            subs.Event<StationVisitorTalkMessage>(OnTalk);
-        });
     }
 
     private void OnSpawnerMapInit(Entity<StationVisitorSpawnerComponent> ent, ref MapInitEvent args)
@@ -158,6 +152,7 @@ public sealed partial class StationVisitorSystem : EntitySystem
             ent.Comp.ArrivedAt = _timing.CurTime;
         _social.InitializeVisitor(ent, ent.Comp.Station);
         _needs.InitializeVisitor(ent);
+        _leisure.InitializeVisitor(ent);
     }
 
     public override void Update(float frameTime)
@@ -209,7 +204,7 @@ public sealed partial class StationVisitorSystem : EntitySystem
             return 0;
 
         var spawned = 0;
-        var remaining = StationVisitorEconomy.MaxVisitors(record.Popularity) - CountVisitors(station);
+        var remaining = MaxVisitors(station) - CountVisitors(station);
         count = Math.Min(count, Math.Max(remaining, 0));
         for (var i = 0; i < count; i++)
         {
@@ -294,6 +289,29 @@ public sealed partial class StationVisitorSystem : EntitySystem
     public void SetArrivalsBlocked(EntityUid station, bool blocked)
     {
         GetRecord(station).ArrivalsBlocked = blocked;
+    }
+
+    public void SetLimit(EntityUid station, int? limit)
+    {
+        GetRecord(station).Limit = limit is { } value ? Math.Clamp(value, 0, StationVisitorEconomy.HighestLimit) : null;
+    }
+
+    /// <summary>
+    /// How many visitors may be on the station at a time.
+    /// </summary>
+    public int MaxVisitors(EntityUid station)
+    {
+        var record = GetRecord(station);
+        return record.Limit ?? StationVisitorEconomy.MaxVisitors(record.Popularity);
+    }
+
+    /// <summary>
+    /// The alert on the visitor's station says that it is not safe to walk around.
+    /// </summary>
+    public bool IsStationInDanger(EntityUid uid)
+    {
+        return (CompOrNull<StationVisitorComponent>(uid)?.Station ?? _stations.GetOwningStation(uid)) is { } station
+            && _alerts.GetLevel(station) is "red" or "gamma" or "delta";
     }
 
     public void SetSpawnMode(EntityUid station, StationVisitorSpawnMode mode)
@@ -463,6 +481,7 @@ public sealed partial class StationVisitorSystem : EntitySystem
         PickVisitMeal(uid, visitor);
         _mind.InitializeVisitor(uid);
         _needs.InitializeVisitor(uid);
+        _persona.InitializeVisitor(uid);
         _traitors.TryAssign(uid, station);
         return uid;
     }
@@ -634,67 +653,6 @@ public sealed partial class StationVisitorSystem : EntitySystem
             _idCard.TryChangeFullName(card.Owner, Name(uid), card.Comp);
             _idCard.TryChangeJobTitle(card.Owner, visitor.JobName, card.Comp);
         }
-    }
-
-    /// <summary>
-    /// Gives a lodger a service or production task that the usual hand-in can finish.
-    /// </summary>
-    public void AssignLodgerTask(EntityUid uid, StationVisitorComponent visitor)
-    {
-        ApplyLodgerTask(visitor, CreateLodgerTask());
-    }
-
-    public LodgerTask CreateLodgerTask()
-    {
-        var task = new LodgerTask();
-        if (_random.Prob(0.55f))
-        {
-            task.Kind = StationVisitorNeed.Service;
-            task.Task = _random.Prob(0.5f) ? StationVisitorTask.Drink : StationVisitorTask.Dish;
-            if (_orders.TryPickAny(task.Task == StationVisitorTask.Drink, out var item, out var name))
-            {
-                task.WantedPrototype = item;
-                task.WantedName = name;
-            }
-
-            var request = task.Task == StationVisitorTask.Drink
-                ? string.IsNullOrEmpty(task.WantedName)
-                    ? Loc.GetString("station-visitor-need-drink-any")
-                    : Loc.GetString("station-visitor-need-drink", ("drink", task.WantedName))
-                : string.IsNullOrEmpty(task.WantedName)
-                    ? Loc.GetString("station-visitor-need-dish-any")
-                    : Loc.GetString("station-visitor-need-dish", ("dish", task.WantedName));
-            task.Text = Loc.GetString("lodger-monitor-task-service-line", ("task", request));
-            return task;
-        }
-
-        task.Kind = StationVisitorNeed.Production;
-        task.Task = StationVisitorTask.Produce;
-        PickLodgerProduction(task);
-        var tool = string.IsNullOrEmpty(task.WantedName) ? task.WantedPrototype ?? string.Empty : task.WantedName;
-        task.Text = Loc.GetString("lodger-monitor-task-production-line", ("task", Loc.GetString("lodger-monitor-task-tool", ("item", tool))));
-        return task;
-    }
-
-    public void ApplyLodgerTask(StationVisitorComponent visitor, LodgerTask task)
-    {
-        visitor.Completed = false;
-        visitor.Paid = false;
-        visitor.NeedKnown = true;
-        visitor.Need = task.Kind;
-        visitor.Task = task.Task;
-        visitor.WantedPrototype = task.WantedPrototype;
-        visitor.WantedName = task.WantedName;
-    }
-
-    private void PickLodgerProduction(LodgerTask task)
-    {
-        if (!_proto.TryIndex<LodgerProductionListPrototype>("LodgerProductionTools", out var list) || list.Items.Count == 0)
-            return;
-
-        var picked = _random.Pick(list.Items);
-        task.WantedPrototype = picked;
-        task.WantedName = _proto.TryIndex(picked, out EntityPrototype? product) ? product.Name : picked;
     }
 
     private void AssignNeed(EntityUid uid, StationVisitorComponent visitor, EntityUid? station)
@@ -959,97 +917,58 @@ public sealed partial class StationVisitorSystem : EntitySystem
         _htn.Replan(htn);
     }
 
-    private void OnGetVerbs(Entity<StationVisitorComponent> ent, ref GetVerbsEvent<InteractionVerb> args)
-    {
-        if (!args.CanAccess || !args.CanInteract)
-            return;
-
-        var user = args.User;
-        args.Verbs.Add(new InteractionVerb
-        {
-            Text = Loc.GetString("station-visitor-verb"),
-            Act = () => OpenDialog(ent, user),
-        });
-
-        if (_social.CanOfferContacts(ent.Owner, user))
-        {
-            args.Verbs.Add(new InteractionVerb
-            {
-                Text = Loc.GetString("station-visitor-contacts-verb"),
-                Act = () => _social.TryExchangeContacts(ent, user),
-            });
-        }
-    }
-
-    private void OpenDialog(Entity<StationVisitorComponent> ent, EntityUid user)
-    {
-        if (!_interaction.InRangeUnobstructed(user, ent.Owner))
-            return;
-
-        if (_social.RefusesTalk(ent, user))
-        {
-            _speech.Answer(ent, "refuse", user);
-            return;
-        }
-
-        UpdateUi(ent);
-        _ui.TryOpenUi(ent.Owner, StationVisitorUiKey.Key, user);
-    }
-
-    private void OnAsk(Entity<StationVisitorComponent> ent, ref StationVisitorAskMessage args)
+    /// <summary>
+    /// The visitor says what it came for. A drink or a dish is ordered right away.
+    /// </summary>
+    public void TellPurpose(Entity<StationVisitorComponent> ent, EntityUid user)
     {
         ent.Comp.NeedKnown = true;
         if (ent.Comp.Task == StationVisitorTask.Laundry)
             DropLaundry(ent, ent.Comp);
-        _speech.AnswerText(ent, NeedText(ent.Comp), args.Actor);
+        _speech.AnswerText(ent, NeedText(ent.Comp), user);
         _orders.OrderVisit(ent);
-        UpdateUi(ent);
     }
 
     public void RevealNeed(EntityUid uid)
     {
-        if (!TryComp<StationVisitorComponent>(uid, out var visitor) || visitor.NeedKnown)
-            return;
-
-        visitor.NeedKnown = true;
-        UpdateUi((uid, visitor));
+        if (TryComp<StationVisitorComponent>(uid, out var visitor))
+            visitor.NeedKnown = true;
     }
 
-    private void OnFollow(Entity<StationVisitorComponent> ent, ref StationVisitorFollowMessage args)
+    public void StartFollowing(Entity<StationVisitorComponent> ent, EntityUid user)
     {
         if (ent.Comp.Leaving || _traitors.IsRevealed(ent))
             return;
 
-        ent.Comp.FollowTarget = args.Actor;
+        ent.Comp.FollowTarget = user;
         ent.Comp.TravelTarget = null;
         StandUp(ent);
-        _speech.AnswerText(ent, Loc.GetString("station-visitor-follow-start"), args.Actor);
+        _speech.AnswerText(ent, Loc.GetString("station-visitor-follow-start"), user);
         SyncBlackboard(ent);
-        UpdateUi(ent);
     }
 
-    private void OnStopFollow(Entity<StationVisitorComponent> ent, ref StationVisitorStopFollowMessage args)
+    public void StopFollowing(Entity<StationVisitorComponent> ent, EntityUid user)
     {
         ent.Comp.FollowTarget = null;
-        _speech.AnswerText(ent, Loc.GetString("station-visitor-follow-stop"), args.Actor);
+        _speech.AnswerText(ent, Loc.GetString("station-visitor-follow-stop"), user);
         SyncBlackboard(ent);
-        UpdateUi(ent);
     }
 
-    private void OnLeave(Entity<StationVisitorComponent> ent, ref StationVisitorLeaveMessage args)
+    public void AskToLeave(Entity<StationVisitorComponent> ent)
     {
         BeginLeave(ent, answer: true);
     }
 
-    private void OnTalk(Entity<StationVisitorComponent> ent, ref StationVisitorTalkMessage args)
+    /// <summary>
+    /// A present is given on purpose, from the talk window.
+    /// </summary>
+    public bool TryGiveGift(Entity<StationVisitorComponent> ent, EntityUid user, EntityUid item)
     {
-        if (_social.RefusesTalk(ent, args.Actor))
-        {
-            _speech.Answer(ent, "refuse", args.Actor);
-            return;
-        }
+        if (ent.Comp.Leaving || _traitors.IsRevealed(ent))
+            return false;
 
-        _social.TryTalk(ent, args.Actor);
+        _social.TryGift(ent, user, item);
+        return TryTakeItem(ent, user, item);
     }
 
     private void OnInteractUsing(Entity<StationVisitorComponent> ent, ref InteractUsingEvent args)
@@ -1064,26 +983,18 @@ public sealed partial class StationVisitorSystem : EntitySystem
             return;
         }
 
-        var fulfills = ent.Comp.NeedKnown && !ent.Comp.Completed && TryFulfill(ent, used);
-        if (!fulfills && TryRefuseOrder(ent, args.User, used))
+        if (ent.Comp.NeedKnown && !ent.Comp.Completed && TryFulfill(ent, used) && TryTakeItem(ent, args.User, used))
         {
+            CompleteNeed(ent, args.User);
             args.Handled = true;
             return;
         }
 
-        if (!fulfills)
-            _social.TryGift(ent, args.User, used);
-
-        if (!TryTakeItem(ent, args.User, used))
-            return;
-
-        if (fulfills)
-            CompleteNeed(ent);
-
-        args.Handled = true;
+        // Anything nobody asked for keeps its usual use: a scanner scans, a bandage heals, a tool works.
+        args.Handled = _lodgers.TryHandIn(ent, args.User, used) || TryRefuseOrder(ent, args.User, used);
     }
 
-    private bool TryTakeItem(Entity<StationVisitorComponent> ent, EntityUid user, EntityUid used)
+    public bool TryTakeItem(Entity<StationVisitorComponent> ent, EntityUid user, EntityUid used)
     {
         if (!_npcInventory.TryTakeFrom(ent, user, used))
             return false;
@@ -1148,7 +1059,7 @@ public sealed partial class StationVisitorSystem : EntitySystem
         if (!_social.CanTakePartInSex(ent) || !_social.CanTakePartInSex(user))
             return;
 
-        CompleteNeed(ent);
+        CompleteNeed(ent, user);
     }
 
     private void OnLaundryWashed(Entity<StationVisitorLaundryComponent> ent, ref WashingMachineWashedEvent args)
@@ -1187,7 +1098,7 @@ public sealed partial class StationVisitorSystem : EntitySystem
         }
     }
 
-    private bool MatchesFind(StationVisitorFindKind kind, EntityUid used)
+    public bool MatchesFind(StationVisitorFindKind kind, EntityUid used)
     {
         var proto = MetaData(used).EntityPrototype;
         if (proto == null)
@@ -1237,7 +1148,7 @@ public sealed partial class StationVisitorSystem : EntitySystem
         };
 
         if (done)
-            CompleteNeed((uid, visitor));
+            CompleteNeed((uid, visitor), _social.RecentHelper(uid));
     }
 
     private bool OrganWasReplaced(EntityUid uid, StationVisitorComponent visitor)
@@ -1264,7 +1175,7 @@ public sealed partial class StationVisitorSystem : EntitySystem
             return;
 
         if (HasComp<TradeStationComponent>(xform.GridUid.Value))
-            CompleteNeed((uid, visitor));
+            CompleteNeed((uid, visitor), visitor.FollowTarget);
     }
 
     /// <summary>
@@ -1281,7 +1192,7 @@ public sealed partial class StationVisitorSystem : EntitySystem
 
     private void UpdateTimeout(EntityUid uid, StationVisitorComponent visitor)
     {
-        if (visitor.Completed || visitor.Leaving || visitor.ArrivedAt == TimeSpan.Zero || _social.IsHeld(uid) || _orders.IsDining(uid))
+        if (visitor.Completed || visitor.Leaving || visitor.ArrivedAt == TimeSpan.Zero || HasComp<LodgerComponent>(uid) || _social.IsHeld(uid) || _orders.IsDining(uid))
             return;
 
         if (_timing.CurTime - visitor.ArrivedAt < TimeSpan.FromMinutes(20))
@@ -1304,7 +1215,6 @@ public sealed partial class StationVisitorSystem : EntitySystem
             _speech.AnswerText(ent, Loc.GetString(ent.Comp.Recalled ? "station-visitor-recall-start" : "station-visitor-leave-start"));
         ent.Comp.LeaveGoal = null;
         SyncBlackboard(ent);
-        UpdateUi(ent);
     }
 
     private void BeginRecall(Entity<StationVisitorComponent> ent)
@@ -1319,6 +1229,13 @@ public sealed partial class StationVisitorSystem : EntitySystem
     {
         if (!visitor.Recalled || visitor.RecallDeadline == TimeSpan.Zero || _timing.CurTime < visitor.RecallDeadline)
             return;
+
+        // Nobody vanishes from a hiding place.
+        if (_mind.IsPanicking(uid))
+        {
+            visitor.RecallDeadline = _timing.CurTime + TimeSpan.FromSeconds(45);
+            return;
+        }
 
         FinishDeparture(uid, visitor);
     }
@@ -1370,7 +1287,7 @@ public sealed partial class StationVisitorSystem : EntitySystem
 
     private void FinishDeparture(EntityUid uid, StationVisitorComponent visitor)
     {
-        SettlePopularity(visitor, success: visitor.Completed);
+        _reviews.Leave((uid, visitor));
         QueueDel(uid);
     }
 
@@ -1528,17 +1445,21 @@ public sealed partial class StationVisitorSystem : EntitySystem
         _htn.Replan(htn);
     }
 
-    public void CompleteNeed(Entity<StationVisitorComponent> ent)
+    /// <param name="helper">Who did it. Nothing when nobody can be thanked.</param>
+    public void CompleteNeed(Entity<StationVisitorComponent> ent, EntityUid? helper = null)
     {
         if (ent.Comp.Completed)
             return;
 
         ent.Comp.Completed = true;
         var pay = PayForService(ent);
-        SettlePopularity(ent.Comp, success: true);
+        if (PayingStation(ent) is { } station)
+            GetRecord(station).SuccessfulServices++;
+        if (helper is { } user)
+            _social.Thank(ent, user, StationVisitorReputation.Quest, "quest");
         _speech.AnswerText(ent, Loc.GetString("station-visitor-thanks-paid", ("amount", pay)));
         _mind.OnNeedCompleted(ent, ent.Comp);
-        UpdateUi(ent);
+        _persona.Feel(ent, "helped", 25, 20f);
     }
 
     private int PayForService(Entity<StationVisitorComponent> ent)
@@ -1563,6 +1484,26 @@ public sealed partial class StationVisitorSystem : EntitySystem
         _speech.AnswerText(ent, Loc.GetString("station-visitor-thanks-paid", ("amount", PayOut(ent, StationVisitorNeed.Service))));
     }
 
+    /// <summary>
+    /// Pays for one finished request of a lodger.
+    /// </summary>
+    public void PayForTask(Entity<StationVisitorComponent> ent, StationVisitorNeed need)
+    {
+        _speech.AnswerText(ent, Loc.GetString("station-visitor-thanks-paid", ("amount", PayOut(ent, need))));
+        if (PayingStation(ent) is not { } station)
+            return;
+
+        GetRecord(station).SuccessfulServices++;
+    }
+
+    /// <summary>
+    /// A lodger gives up its room and flies home. What it tells about the station depends on the stay.
+    /// </summary>
+    public void EndStay(Entity<StationVisitorComponent> ent)
+    {
+        BeginLeave(ent);
+    }
+
     private EntityUid? PayingStation(Entity<StationVisitorComponent> ent)
     {
         return ent.Comp.Station ?? _stations.GetOwningStation(ent);
@@ -1584,36 +1525,12 @@ public sealed partial class StationVisitorSystem : EntitySystem
         return pay;
     }
 
-    private void SettlePopularity(StationVisitorComponent visitor, bool success)
-    {
-        if (visitor.PopularitySettled)
-            return;
-
-        visitor.PopularitySettled = true;
-        var station = visitor.Station;
-        if (station == null || !Exists(station.Value))
-            return;
-
-        var record = GetRecord(station.Value);
-        if (success)
-        {
-            record.SuccessfulServices++;
-            record.Popularity = StationVisitorEconomy.ClampPopularity(record.Popularity + StationVisitorEconomy.SuccessPopularity);
-            return;
-        }
-
-        if (visitor.Recalled)
-            return;
-
-        record.Popularity = StationVisitorEconomy.ClampPopularity(record.Popularity - StationVisitorEconomy.FailurePopularity);
-    }
-
     private void OnRefreshSpeed(Entity<StationVisitorComponent> ent, ref RefreshMovementSpeedModifiersEvent args)
     {
-        if (!ent.Comp.Recalled)
-            return;
-
-        args.ModifySpeed(RecallSpeedMultiplier, RecallSpeedMultiplier);
+        if (ent.Comp.Recalled)
+            args.ModifySpeed(RecallSpeedMultiplier, RecallSpeedMultiplier);
+        else if (_mind.IsPanicking(ent))
+            args.ModifySpeed(PanicSpeedMultiplier, PanicSpeedMultiplier);
     }
 
     private void OnVisitorMobState(Entity<StationVisitorComponent> ent, ref MobStateChangedEvent args)
@@ -1623,10 +1540,7 @@ public sealed partial class StationVisitorSystem : EntitySystem
             _orders.Cancel(ent);
 
         if (args.NewMobState == MobState.Dead)
-        {
             _lodgers.HandleVisitorDeath(ent.Owner);
-            SettlePopularity(ent.Comp, success: ent.Comp.Completed);
-        }
     }
 
     public bool TryBeacon(EntityUid uid, TransformComponent xform, string text, out EntityCoordinates coords)
@@ -1665,27 +1579,11 @@ public sealed partial class StationVisitorSystem : EntitySystem
             return false;
 
         _speech.Answer(ent, "wrong-order", user);
+        _persona.Feel(ent, "wrong-order", -6, 6f);
         return true;
     }
 
-    private void UpdateUi(Entity<StationVisitorComponent> ent)
-    {
-        var dialog = ent.Comp.Completed
-            ? Loc.GetString("station-visitor-thanks")
-            : ent.Comp.NeedKnown
-                ? NeedText(ent.Comp)
-                : Loc.GetString("station-visitor-unknown-need");
-
-        _ui.SetUiState(ent.Owner, StationVisitorUiKey.Key, new StationVisitorBuiState(
-            Name(ent),
-            ent.Comp.JobName,
-            dialog,
-            ent.Comp.NeedKnown,
-            ent.Comp.FollowTarget != null,
-            ent.Comp.Completed));
-    }
-
-    private string NeedText(StationVisitorComponent visitor)
+    public string NeedText(StationVisitorComponent visitor)
     {
         return visitor.Task switch
         {

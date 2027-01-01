@@ -99,14 +99,25 @@ public sealed partial class InjectorSystem : EntitySystem
         if (args.Cancelled || args.Handled || args.Args.Target == null)
             return;
 
+        // модифицированно Citadel
+        var (reagents, volume) = ReadInjector(injector);
         var used = TryUseInjector(injector, args.Args.User, args.Args.Target.Value);
         args.Handled |= used;
         // модифицированно Citadel
-        if (used)
+        if (used && ReadInjector(injector).Volume < volume)
         {
-            var injected = new StationVisitorInjectedEvent(args.Args.User, args.Args.Target.Value);
+            var injected = new StationVisitorInjectedEvent(args.Args.User, args.Args.Target.Value, reagents);
             RaiseLocalEvent(injected);
         }
+    }
+
+    // модифицированно Citadel
+    private (List<string> Reagents, FixedPoint2 Volume) ReadInjector(Entity<InjectorComponent> injector)
+    {
+        if (!_solutionContainer.ResolveSolution(injector.Owner, injector.Comp.SolutionName, ref injector.Comp.Solution, out var solution))
+            return ([], FixedPoint2.Zero);
+
+        return (solution.Contents.Select(content => content.Reagent.Prototype.Id).ToList(), solution.Volume);
     }
 
     private void OnAttack(Entity<InjectorComponent> injector, ref MeleeHitEvent args)

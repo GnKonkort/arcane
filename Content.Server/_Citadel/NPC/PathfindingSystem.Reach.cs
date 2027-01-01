@@ -15,7 +15,9 @@ public sealed partial class PathfindingSystem
     /// <summary>
     /// Everything the NPC can walk to on its grid, under the same rules as its ordinary paths.
     /// </summary>
-    public PathReach? GetReach(EntityUid npc)
+    /// <param name="npc">Who walks.</param>
+    /// <param name="limit">The longest way worth looking at. It keeps a search for something near cheap.</param>
+    public PathReach? GetReach(EntityUid npc, float limit = float.MaxValue)
     {
         var start = Transform(npc).Coordinates;
         if (GetPoly(start) is not { } first)
@@ -30,6 +32,9 @@ public sealed partial class PathfindingSystem
         {
             if (cost > request.CostSoFar[current])
                 continue;
+
+            if (cost > limit)
+                break;
 
             count++;
             foreach (var neighbor in current.Neighbors)

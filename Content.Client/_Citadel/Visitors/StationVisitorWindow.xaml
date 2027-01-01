@@ -1,18 +1,22 @@
-<controls:FancyWindow xmlns="https://spacestation14.io"
-                      xmlns:controls="clr-namespace:Content.Client.UserInterface.Controls"
-                      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                      x:Class="Content.Client._Citadel.Visitors.StationVisitorWindow"
-                      Title="{Loc station-visitor-window-title}"
-                      MinSize="360 280"
-                      SetSize="400 320">
-    <BoxContainer Orientation="Vertical" Margin="12" SeparationOverride="8">
-        <Label Name="NameLabel" />
-        <Label Name="JobLabel" />
-        <Label Name="DialogLabel" />
-        <Button Name="AskButton" Text="{Loc station-visitor-ask}" />
-        <Button Name="TalkButton" Text="{Loc station-visitor-talk}" />
-        <Button Name="FollowButton" Text="{Loc station-visitor-follow}" />
-        <Button Name="StopFollowButton" Text="{Loc station-visitor-stop-follow}" />
-        <Button Name="LeaveButton" Text="{Loc station-visitor-leave}" />
-    </BoxContainer>
-</controls:FancyWindow>
+<visitors:StationVisitorWindow xmlns="https://spacestation14.io"
+                               xmlns:visitors="clr-namespace:Content.Client._Citadel.Visitors"
+                               MouseFilter="Stop"
+                               Resizable="False"
+                               SetSize="580 330">
+    <PanelContainer Name="Frame">
+        <BoxContainer Orientation="Vertical" Margin="12 8" SeparationOverride="6">
+            <BoxContainer Orientation="Horizontal" SeparationOverride="10">
+                <Label Name="NameLabel" />
+                <Label Name="SubtitleLabel" HorizontalExpand="True" ClipText="True" />
+            </BoxContainer>
+            <ScrollContainer SetHeight="84" HorizontalExpand="True" HScrollEnabled="False">
+                <RichTextLabel Name="LineLabel" HorizontalExpand="True" VerticalAlignment="Top" />
+            </ScrollContainer>
+            <PanelContainer Name="OptionFrame" VerticalExpand="True" HorizontalExpand="True">
+                <ScrollContainer HScrollEnabled="False" Margin="4">
+                    <BoxContainer Name="OptionList" Orientation="Vertical" HorizontalExpand="True" SeparationOverride="2" />
+                </ScrollContainer>
+            </PanelContainer>
+        </BoxContainer>
+    </PanelContainer>
+</visitors:StationVisitorWindow>

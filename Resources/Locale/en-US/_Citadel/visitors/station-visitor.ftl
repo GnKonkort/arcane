@@ -1,12 +1,5 @@
 station-visitor-verb = Talk
-station-visitor-window-title = Visitor
-station-visitor-ask = Ask what they need
-station-visitor-follow = Ask them to follow
-station-visitor-stop-follow = Ask them to stop following
-station-visitor-leave = Ask them to leave the station
-station-visitor-job = Job: {$job}
 station-visitor-unknown-need = The visitor has not said what they need yet.
-station-visitor-thanks = Thank you, that is enough.
 station-visitor-follow-start = Alright, I will follow you.
 station-visitor-follow-stop = Alright, I will stay here.
 station-visitor-leave-start = Alright, I will head back to the shuttle.

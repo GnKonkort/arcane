@@ -318,15 +318,21 @@ public sealed partial class NanoChatUiFragment : BoxContainer
         {
             var row = new BoxContainer { Orientation = LayoutOrientation.Horizontal, HorizontalExpand = true };
             var place = Loc.GetString(entry.Present ? "nano-chat-reputation-here" : "nano-chat-reputation-left");
-            row.AddChild(new Label
+            var about = new BoxContainer { Orientation = LayoutOrientation.Vertical, HorizontalExpand = true };
+            about.AddChild(new Label
             {
-                Text = Loc.GetString("nano-chat-reputation-value",
-                    ("name", entry.Name),
-                    ("job", entry.Job),
-                    ("value", entry.Reputation),
-                    ("place", place)),
-                HorizontalExpand = true,
+                Text = Loc.GetString("nano-chat-reputation-name", ("name", entry.Name), ("job", entry.Job), ("place", place)),
+                ClipText = true,
             });
+            about.AddChild(new Label
+            {
+                Text = entry.Reasons.Length == 0
+                    ? entry.Rank
+                    : Loc.GetString("nano-chat-reputation-opinion", ("rank", entry.Rank), ("value", entry.Reputation), ("reasons", entry.Reasons)),
+                FontColorOverride = Color.Gray,
+                ClipText = true,
+            });
+            row.AddChild(about);
 
             if (entry.CanRecall)
             {

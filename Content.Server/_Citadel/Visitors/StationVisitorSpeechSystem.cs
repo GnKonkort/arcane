@@ -22,6 +22,7 @@ public sealed partial class StationVisitorSpeechSystem : EntitySystem
 {
     private const int MemorySize = 14;
     private const int CharacterWeight = 3;
+    private const float PersonalTalkChance = 0.5f;
     private const float NeighbourRange = 9f;
     private static readonly TimeSpan NeighbourMemory = TimeSpan.FromMinutes(3);
     private static readonly TimeSpan NeighbourGap = TimeSpan.FromSeconds(4);
@@ -67,6 +68,7 @@ public sealed partial class StationVisitorSpeechSystem : EntitySystem
     [Dependency] private readonly StationVisitorMindSystem _mind = default!;
     [Dependency] private readonly StationVisitorSocialSystem _social = default!;
     [Dependency] private readonly StationVisitorTraitorSystem _traitors = default!;
+    [Dependency] private readonly StationVisitorPersonaSystem _persona = default!;
 
     private readonly Dictionary<string, int> _counts = new();
     private readonly List<HeardLine> _heard = new();
@@ -116,6 +118,15 @@ public sealed partial class StationVisitorSpeechSystem : EntitySystem
         }
 
         Send(uid, speech, text, listener);
+    }
+
+    /// <summary>
+    /// The latest line of the visitor and its number, to notice a new one.
+    /// </summary>
+    public (int Count, string Text) LastText(EntityUid uid)
+    {
+        var speech = Speech(uid);
+        return (speech.Said, speech.LastText);
     }
 
     /// <summary>
@@ -189,7 +200,7 @@ public sealed partial class StationVisitorSpeechSystem : EntitySystem
     /// </summary>
     public bool CanSmallTalk(EntityUid uid)
     {
-        return !IsIntimate(uid) && !SeesIntimacy(uid) && !HasComp<SleepingComponent>(uid);
+        return !_mind.IsPanicking(uid) && !IsIntimate(uid) && !SeesIntimacy(uid) && !HasComp<SleepingComponent>(uid);
     }
 
     /// <summary>
@@ -207,6 +218,10 @@ public sealed partial class StationVisitorSpeechSystem : EntitySystem
         var contexts = ListContexts(uid, visitor, social, partner);
         if (contexts.Exists(DangerContexts.Contains))
             return null;
+
+        // Talk about themselves comes before prepared scenes, until they know each other.
+        if (_random.Prob(PersonalTalkChance) && _persona.PickTalk(uid, partner) is { } personal)
+            return personal;
 
         foreach (var context in contexts)
         {
@@ -443,6 +458,8 @@ public sealed partial class StationVisitorSpeechSystem : EntitySystem
     private void Send(EntityUid uid, StationVisitorSpeechComponent speech, string text, EntityUid? listener, string key = "")
     {
         speech.LastSaid = _timing.CurTime;
+        speech.LastText = text;
+        speech.Said++;
         _heard.Add(new HeardLine(key, _transform.GetMapCoordinates(uid), _timing.CurTime));
         if (listener is { } other)
             _mind.LookAt(uid, other);

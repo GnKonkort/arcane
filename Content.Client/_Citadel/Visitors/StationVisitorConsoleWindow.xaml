@@ -3,13 +3,14 @@
                       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                       x:Class="Content.Client._Citadel.Visitors.StationVisitorConsoleWindow"
                       Title="{Loc station-visitor-console-title}"
-                      MinSize="420 460"
-                      SetSize="460 520">
+                      MinSize="460 680"
+                      SetSize="500 780">
     <BoxContainer Orientation="Vertical" Margin="12" SeparationOverride="8">
         <Label Name="CurrentLabel" />
         <Label Name="TotalLabel" />
         <Label Name="SuccessLabel" />
         <Label Name="PopularityLabel" />
+        <Label Name="RatingLabel" />
         <Label Name="PayLabel" />
         <Label Name="PaidLabel" />
         <Label Name="BanLabel" />
@@ -18,5 +19,15 @@
         <Button Name="BanButton" Text="{Loc station-visitor-console-ban}" />
         <Label Text="{Loc station-visitor-console-spawn}" />
         <OptionButton Name="SpawnButton" />
+        <Label Name="LimitLabel" />
+        <BoxContainer Orientation="Horizontal" SeparationOverride="6">
+            <LineEdit Name="LimitEdit" SetWidth="70" PlaceHolder="0-99" />
+            <Button Name="LimitButton" Text="{Loc station-visitor-console-limit-set}" HorizontalExpand="True" />
+            <Button Name="LimitAutoButton" Text="{Loc station-visitor-console-limit-auto}" HorizontalExpand="True" />
+        </BoxContainer>
+        <Label Text="{Loc station-visitor-console-reviews}" />
+        <ScrollContainer HScrollEnabled="False" VerticalExpand="True" HorizontalExpand="True" MinHeight="140">
+            <BoxContainer Name="ReviewList" Orientation="Vertical" HorizontalExpand="True" SeparationOverride="8" />
+        </ScrollContainer>
     </BoxContainer>
 </controls:FancyWindow>

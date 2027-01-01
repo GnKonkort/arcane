@@ -12,7 +12,7 @@ public sealed partial class LodgerMonitorSystem
     public bool WantsRoom(EntityUid uid)
     {
         return TryComp<LodgerComponent>(uid, out var lodger)
-            && _timing.CurTime >= lodger.AwayUntil
+            && (_timing.CurTime >= lodger.AwayUntil || _visitors.IsStationInDanger(uid))
             && !_orders.IsDining(uid)
             && _rooms.ContainsKey(lodger.Monitor)
             && !IsInRoom(uid, lodger.Monitor);
@@ -23,7 +23,8 @@ public sealed partial class LodgerMonitorSystem
     /// </summary>
     public bool CanGoOut(EntityUid uid)
     {
-        return !TryComp<LodgerComponent>(uid, out var lodger) || IsInRoom(uid, lodger.Monitor) && !HostingGuest(uid);
+        return !TryComp<LodgerComponent>(uid, out var lodger)
+            || IsInRoom(uid, lodger.Monitor) && !HostingGuest(uid) && !_visitors.IsStationInDanger(uid);
     }
 
     /// <summary>

@@ -30,6 +30,7 @@ public sealed class StationVisitorConsoleSystem : EntitySystem
             subs.Event<StationVisitorConsoleForceCallMessage>(OnForceCall);
             subs.Event<StationVisitorConsoleToggleBanMessage>(OnToggleBan);
             subs.Event<StationVisitorConsoleSetSpawnMessage>(OnSetSpawn);
+            subs.Event<StationVisitorConsoleSetLimitMessage>(OnSetLimit);
         });
     }
 
@@ -98,12 +99,21 @@ public sealed class StationVisitorConsoleSystem : EntitySystem
         UpdateUi(ent);
     }
 
+    private void OnSetLimit(Entity<StationVisitorConsoleComponent> ent, ref StationVisitorConsoleSetLimitMessage args)
+    {
+        if (!TryGetStation(ent, out var station))
+            return;
+
+        _visitors.SetLimit(station, args.Limit);
+        UpdateUi(ent);
+    }
+
     private void UpdateUi(EntityUid uid)
     {
         if (!TryGetStation(uid, out var station))
         {
             _ui.SetUiState(uid, StationVisitorConsoleUiKey.Key, new StationVisitorConsoleBuiState(
-                0, 0, 0, 0, 250, 0, false, StationVisitorSpawnMode.Both, 0));
+                0, 0, 0, 0, 250, 0, false, StationVisitorSpawnMode.Both, 0, 0, false, 0f, []));
             return;
         }
 
@@ -121,7 +131,11 @@ public sealed class StationVisitorConsoleSystem : EntitySystem
             record.TotalPaid,
             record.ArrivalsBlocked,
             record.SpawnMode,
-            cooldown));
+            cooldown,
+            _visitors.MaxVisitors(station),
+            record.Limit != null,
+            record.ReviewCount == 0 ? 0f : (float) record.StarSum / record.ReviewCount,
+            record.Reviews));
     }
 
     private bool TryGetStation(EntityUid console, out EntityUid station)

@@ -1,3 +1,4 @@
+using System.Numerics;
 using Content.Shared._Citadel.Visitors;
 using Robust.Client.UserInterface;
 
@@ -11,22 +12,16 @@ public sealed class StationVisitorBoundUserInterface(EntityUid owner, Enum uiKey
     {
         base.Open();
         _window = new StationVisitorWindow();
-        _window.OnAsk += () => SendMessage(new StationVisitorAskMessage());
-        _window.OnTalk += () => SendMessage(new StationVisitorTalkMessage());
-        _window.OnFollow += () => SendMessage(new StationVisitorFollowMessage());
-        _window.OnStopFollow += () => SendMessage(new StationVisitorStopFollowMessage());
-        _window.OnLeave += () => SendMessage(new StationVisitorLeaveMessage());
+        _window.OnChoice += id => SendMessage(new StationVisitorChoiceMessage(id));
         _window.OnClose += Close;
-        _window.OpenCentered();
+        _window.OpenCenteredAt(new Vector2(0.5f, 0.85f));
     }
 
     protected override void UpdateState(BoundUserInterfaceState state)
     {
         base.UpdateState(state);
-        if (_window == null || state is not StationVisitorBuiState visitor)
-            return;
-
-        _window.UpdateState(visitor);
+        if (state is StationVisitorBuiState visitor)
+            _window?.UpdateState(visitor);
     }
 
     protected override void Dispose(bool disposing)

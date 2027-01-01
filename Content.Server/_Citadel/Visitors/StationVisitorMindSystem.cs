@@ -2,7 +2,6 @@ using System.Numerics;
 using Content.Goobstation.Shared.Vehicles;
 using Content.Server._Citadel.NPC;
 using Content.Server.Atmos.EntitySystems;
-using Content.Server.Chat.Systems;
 using Content.Shared._Citadel.Visitors;
 using Content.Shared.Item;
 using Content.Shared.Access.Systems;
@@ -73,7 +72,6 @@ public sealed partial class StationVisitorMindSystem : EntitySystem
 
     [Dependency] private readonly IRobustRandom _random = default!;
     [Dependency] private readonly IGameTiming _timing = default!;
-    [Dependency] private readonly ChatSystem _chat = default!;
     [Dependency] private readonly RotateToFaceSystem _rotate = default!;
     [Dependency] private readonly EntityLookupSystem _lookup = default!;
     [Dependency] private readonly AtmosphereSystem _atmosphere = default!;
@@ -141,71 +139,9 @@ public sealed partial class StationVisitorMindSystem : EntitySystem
         mind.Activity = StationVisitorActivity.None;
     }
 
-    public bool IsAvoidingThreat(EntityUid uid)
-    {
-        return TryComp<StationVisitorMindComponent>(uid, out var mind) && mind.AvoidUntil > _timing.CurTime;
-    }
-
-    public bool TryAvoidThreat(EntityUid uid, StationVisitorComponent visitor, TransformComponent xform)
-    {
-        if (visitor.Leaving)
-            return false;
-
-        if (!TryComp<StationVisitorSocialComponent>(uid, out var social) || IsWithSomeone(social))
-            return false;
-
-        var mind = EnsureComp<StationVisitorMindComponent>(uid);
-
-        if (_timing.CurTime < mind.NextThreatCheck && mind.Threat == null && mind.ThreatPlace == null)
-            return mind.AvoidUntil > _timing.CurTime && visitor.TravelTarget != null;
-
-        mind.NextThreatCheck = _timing.CurTime + TimeSpan.FromSeconds(0.35f);
-
-        if (!TryFindThreat(uid, social, xform, out var threat, out var beast))
-        {
-            if (mind.ThreatPlace is { } place && (mind.Threat != null || mind.AvoidUntil > _timing.CurTime))
-            {
-                if (mind.Threat != null)
-                    mind.AvoidUntil = _timing.CurTime + TimeSpan.FromSeconds(6);
-                mind.Threat = null;
-                FleeFromPlace(uid, visitor, mind, xform, place, 6f);
-                return mind.AvoidUntil > _timing.CurTime;
-            }
-
-            if (mind.AvoidUntil <= _timing.CurTime)
-            {
-                mind.Threat = null;
-                mind.ThreatPlace = null;
-                mind.AvoidUntil = TimeSpan.Zero;
-            }
-
-            return mind.AvoidUntil > _timing.CurTime && visitor.TravelTarget != null;
-        }
-
-        mind.Threat = threat;
-        mind.ThreatPlace = Transform(threat).Coordinates;
-        mind.LookTarget = threat;
-        mind.AvoidUntil = _timing.CurTime + TimeSpan.FromSeconds(6);
-        visitor.FollowTarget = null;
-
-        var distance = social.Character switch
-        {
-            StationVisitorCharacter.Shy => 7.5f,
-            StationVisitorCharacter.Aggressive => 5f,
-            _ => 6.5f,
-        };
-        LeaveSeat(uid, visitor);
-        FleeFrom(uid, visitor, mind, xform, threat, distance);
-        if (_speech.Urgent(uid, beast ? "beast" : "threat", threat)
-            && beast
-            && social.Character == StationVisitorCharacter.Shy)
-            _chat.TryEmoteWithChat(uid, "Scream", ignoreActionBlocker: true);
-        return true;
-    }
-
     public void ReactToAttack(EntityUid uid, EntityUid attacker)
     {
-        if (!TryComp<StationVisitorComponent>(uid, out var visitor) || visitor.Leaving)
+        if (!HasComp<StationVisitorComponent>(uid))
             return;
 
         if (!Exists(attacker) || attacker == uid)
@@ -218,8 +154,7 @@ public sealed partial class StationVisitorMindSystem : EntitySystem
         mind.LookTarget = attacker;
         mind.AvoidUntil = _timing.CurTime + TimeSpan.FromSeconds(10);
         mind.NextDangerMove = TimeSpan.Zero;
-        visitor.FollowTarget = null;
-        LeaveSeat(uid, visitor);
+        mind.NextThreatCheck = TimeSpan.Zero;
     }
 
     public bool ShouldDelayAlertLeave(EntityUid uid)
@@ -335,7 +270,7 @@ public sealed partial class StationVisitorMindSystem : EntitySystem
             }
 
             if (_speech.Urgent(uid, "air"))
-                _chat.TryEmoteWithChat(uid, "Scream", ignoreActionBlocker: true);
+                _persona.Sound(uid, "Scream", urgent: true);
             return true;
         }
 
@@ -345,7 +280,12 @@ public sealed partial class StationVisitorMindSystem : EntitySystem
                 continue;
 
             if (HasComp<HumanoidAppearanceComponent>(corpse) && _speech.Urgent(uid, "dead"))
-                _chat.TryEmoteWithChat(uid, social.Character == StationVisitorCharacter.Shy ? "Scream" : "Sigh", ignoreActionBlocker: true);
+            {
+                _persona.Feel(uid, "death", -20, 12f);
+                if (social.Character == StationVisitorCharacter.Shy)
+                    _persona.Sound(uid, "Scream", urgent: true);
+            }
+
             if (social.Character == StationVisitorCharacter.Shy)
                 MaybeStepAway(uid, visitor, mind, xform, 4f);
             mind.NextReact = _timing.CurTime + TimeSpan.FromSeconds(12);
@@ -418,23 +358,6 @@ public sealed partial class StationVisitorMindSystem : EntitySystem
         }
     }
 
-    private void TryIdleGesture(EntityUid uid, StationVisitorMindComponent mind, StationVisitorSocialComponent social)
-    {
-        if (!_random.Prob(0.18f))
-            return;
-
-        var emote = social.Character switch
-        {
-            StationVisitorCharacter.Lively => "Laugh",
-            StationVisitorCharacter.Cheerful => "Laugh",
-            StationVisitorCharacter.Calm => "Sigh",
-            StationVisitorCharacter.Shy => "Sigh",
-            _ => "Clap",
-        };
-        _chat.TryEmoteWithChat(uid, emote, ignoreActionBlocker: true);
-        mind.LastSpoke = _timing.CurTime;
-    }
-
     private bool TrySafeAir(EntityUid uid, TransformComponent xform, out EntityCoordinates coords)
     {
         coords = xform.Coordinates;
@@ -476,15 +399,6 @@ public sealed partial class StationVisitorMindSystem : EntitySystem
         return TryComp<BuckleComponent>(uid, out var buckle) && buckle.BuckledTo is { } strap && !HasComp<VehicleComponent>(strap);
     }
 
-    private void LeaveSeat(EntityUid uid, StationVisitorComponent visitor)
-    {
-        if (!IsSeated(uid))
-            return;
-
-        _buckle.TryUnbuckle(uid, uid, popup: false);
-        visitor.SitUntil = TimeSpan.Zero;
-    }
-
     private void MaybeStepAway(EntityUid uid, StationVisitorComponent visitor, StationVisitorMindComponent mind, TransformComponent xform, float distance)
     {
         if (_timing.CurTime < mind.NextDangerMove)
@@ -515,31 +429,6 @@ public sealed partial class StationVisitorMindSystem : EntitySystem
         var other = _transform.ToMapCoordinates(place);
         var delta = self.Position - other.Position;
         var direction = delta.LengthSquared() < 0.04f ? _random.NextAngle().ToVec() : Vector2.Normalize(delta);
-        visitor.TravelTarget = _transform.ToCoordinates(new MapCoordinates(self.Position + direction * distance, self.MapId));
-        visitor.RouteChecked = visitor.TravelTarget;
-        visitor.RouteReady = true;
-    }
-
-    private void FleeFrom(EntityUid uid, StationVisitorComponent visitor, StationVisitorMindComponent mind, TransformComponent xform, EntityUid threat, float distance)
-    {
-        if (_timing.CurTime < mind.NextDangerMove)
-            return;
-
-        mind.NextDangerMove = _timing.CurTime + TimeSpan.FromSeconds(1.4f);
-        if (_buckle.IsBuckled(uid) && !(TryComp<BuckleComponent>(uid, out var buckle) && buckle.BuckledTo is { } strap && HasComp<VehicleComponent>(strap)))
-            _buckle.TryUnbuckle(uid, uid, popup: false);
-
-        visitor.SitUntil = TimeSpan.Zero;
-        var self = _transform.GetMapCoordinates(uid, xform);
-        var other = _transform.GetMapCoordinates(threat);
-        var delta = self.Position - other.Position;
-        Vector2 direction;
-        if (delta.LengthSquared() < 0.04f)
-            direction = _random.NextAngle().ToVec();
-        else
-            direction = Vector2.Normalize(delta);
-
-        direction = Vector2.Normalize(direction + _random.NextVector2(0.2f));
         visitor.TravelTarget = _transform.ToCoordinates(new MapCoordinates(self.Position + direction * distance, self.MapId));
         visitor.RouteChecked = visitor.TravelTarget;
         visitor.RouteReady = true;

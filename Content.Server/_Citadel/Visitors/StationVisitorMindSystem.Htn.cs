@@ -14,15 +14,8 @@ public sealed partial class StationVisitorMindSystem
 
         UpdateLook(uid, mind, xform);
         FinishArrival(mind);
-        if (TryComp<StationVisitorComponent>(uid, out var visitor)
-            && TryComp<StationVisitorSocialComponent>(uid, out var social)
-            && !visitor.Leaving
-            && _timing.CurTime >= mind.NextReact)
-        {
-            mind.NextReact = _timing.CurTime + TimeSpan.FromSeconds(_random.NextFloat(3f, 6f));
-            if (_speech.CanSmallTalk(uid))
-                TryIdleGesture(uid, mind, social);
-        }
+        if (TryComp<StationVisitorComponent>(uid, out var visitor) && !visitor.Leaving && _speech.CanSmallTalk(uid))
+            _persona.TickGesture(uid);
     }
 
     public bool WantsSecurityStep(EntityUid uid)
@@ -42,23 +35,6 @@ public sealed partial class StationVisitorMindSystem
         mind.NextCrowd = _timing.CurTime + TimeSpan.FromSeconds(15);
         StepAway(uid, visitor, Transform(uid), 3f);
         return true;
-    }
-
-    public bool WantsThreat(EntityUid uid)
-    {
-        if (!TryComp<StationVisitorSocialComponent>(uid, out var social) || IsWithSomeone(social))
-            return false;
-
-        return IsAvoidingThreat(uid) || TryFindThreat(uid, social, Transform(uid), out _, out _);
-    }
-
-    public bool FindThreatMove(EntityUid uid)
-    {
-        if (!TryComp<StationVisitorComponent>(uid, out var visitor))
-            return false;
-
-        EnsureComp<StationVisitorMindComponent>(uid).NextDangerMove = TimeSpan.Zero;
-        return TryAvoidThreat(uid, visitor, Transform(uid)) && visitor.TravelTarget != null;
     }
 
     public bool WantsDanger(EntityUid uid)
@@ -128,7 +104,7 @@ public sealed partial class StationVisitorMindSystem
             return false;
 
         if (_speech.Urgent(uid, "plasma"))
-            _chat.TryEmoteWithChat(uid, "Scream", ignoreActionBlocker: true);
+            _persona.Sound(uid, "Scream", urgent: true);
 
         if (!_visitors.TryBeacon(uid, Transform(uid), "station-beacon-service", out var coords))
             return false;
@@ -163,14 +139,6 @@ public sealed partial class StationVisitorMindSystem
     public VisitorStep EscortStep(EntityUid uid)
     {
         return WantsEscort(uid) ? VisitorStep.Running : VisitorStep.Done;
-    }
-
-    /// <summary>
-    /// A player talks to the visitor, or the visitor is in or near an intimate act, and does not run from danger on its own.
-    /// </summary>
-    private static bool IsWithSomeone(StationVisitorSocialComponent social)
-    {
-        return social.TalkUser != null || social.ErpPartner != null || social.Topic == "Sex" || social.WatchTarget != null;
     }
 
     private void FinishArrival(StationVisitorMindComponent mind)

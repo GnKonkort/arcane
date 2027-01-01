@@ -299,7 +299,18 @@ public sealed partial class StationVisitorSpeechSystem
         return listener.IsValid();
     }
 
-    private bool IsFighting(EntityUid uid)
+    /// <summary>
+    /// The one has fired a gun within the last seconds.
+    /// </summary>
+    public bool IsShooting(EntityUid uid)
+    {
+        return _combat.IsInCombatMode(uid)
+            && _guns.TryGetGun(uid, out var gun)
+            && gun.Comp.NextFire > _timing.CurTime - FightMemory
+            && gun.Comp.NextFire > TimeSpan.Zero;
+    }
+
+    public bool IsFighting(EntityUid uid)
     {
         if (!_combat.IsInCombatMode(uid))
             return false;

@@ -1,5 +1,6 @@
 using Content.Server.NPC.Components;
 using Content.Server.NPC.HTN;
+using Content.Shared.Buckle;
 using Content.Server.NPC.Systems;
 using Content.Shared._Citadel.Shower;
 using Content.Shared._Citadel.Visitors;
@@ -49,6 +50,8 @@ public sealed class StationVisitorDriveSystem : EntitySystem
     [Dependency] private readonly StationVisitorHygieneSystem _hygiene = default!;
     [Dependency] private readonly StationVisitorSystem _visitors = default!;
     [Dependency] private readonly StationVisitorTraitorSystem _traitors = default!;
+    [Dependency] private readonly StationVisitorLeisureSystem _leisure = default!;
+    [Dependency] private readonly SharedBuckleSystem _buckle = default!;
 
     private DriveEntry[] _pyramid = [];
     private readonly Dictionary<VisitorDrive, DriveEntry> _entries = new();
@@ -61,11 +64,13 @@ public sealed class StationVisitorDriveSystem : EntitySystem
             // A revealed traitor has only its role left. Its goal is a trip like any other, and the first HTN branch fights.
             new(VisitorDrive.Traitor, _traitors.IsRevealed, _traitors.FindGoal, _traitors.GoalStep, _traitors.StopGoal, Retry: 5f),
 
+            // Nothing matters more than staying alive, not even the flight home.
+            new(VisitorDrive.Threat, _mind.WantsThreat, _mind.FindThreatMove, _mind.ShelterStep, Retry: 1f),
+
             // A leaving visitor does nothing else.
             new(VisitorDrive.Leave, _visitors.WantsLeave, _visitors.FindLeave, _visitors.LeaveStep, _visitors.StopLeave, Retry: 5f),
 
             // Safety and escape. These places are always close, so the walk is direct.
-            new(VisitorDrive.Threat, _mind.WantsThreat, _mind.FindThreatMove, Retry: 1f),
             new(VisitorDrive.Danger, _mind.WantsDanger, _mind.FindDangerMove, Retry: 2f),
             new(VisitorDrive.Disembark, _visitors.WantsDisembark, _visitors.FindDisembark, Retry: 5f),
 
@@ -102,6 +107,7 @@ public sealed class StationVisitorDriveSystem : EntitySystem
             new(VisitorDrive.Talk, _needs.WantsTalk, _needs.FindTalkMove, _needs.TalkStep, _needs.AbandonTrip, Limit: 45f, Patient: true),
 
             // Leisure.
+            new(VisitorDrive.Play, _leisure.WantsPlay, _leisure.FindPlay, _leisure.PlayStep, _leisure.StopPlay, Limit: 240f, Retry: 20f, Patient: true),
             new(VisitorDrive.Reading, _beacons.WantsReading, _beacons.FindReading, _beacons.ReadingStep, _beacons.StopReading, Limit: 300f, Patient: true),
             new(VisitorDrive.Alcohol, _personality.WantsAlcohol, _personality.FindAlcoholMove, _personality.PendingStep, _personality.DropPending, Limit: 60f, Retry: 15f, Patient: true),
             new(VisitorDrive.Masturbate, _personality.WantsMasturbate, Act: _personality.MasturbateStep, Retry: 15f, Patient: true),
@@ -110,6 +116,7 @@ public sealed class StationVisitorDriveSystem : EntitySystem
             new(VisitorDrive.Seat, _visitors.WantsSeat, _visitors.FindSeat, _visitors.SeatStep, Limit: 120f, Retry: 15f, Patient: true),
             new(VisitorDrive.Listen, _visitors.WantsListen, _visitors.FindJukebox, _visitors.ListenStep, _visitors.StopListening, Limit: 60f, Retry: 15f, Patient: true),
             new(VisitorDrive.StepAside, _mind.WantsSecurityStep, _mind.FindSecurityStep, Limit: 15f, Patient: true),
+            new(VisitorDrive.HomeLife, _lodgers.WantsHomeLife, _lodgers.FindHomeLife, _lodgers.HomeLifeStep, _lodgers.StopHomeLife, Limit: 180f, Retry: 30f, Patient: true),
             new(VisitorDrive.Room, _lodgers.WantsRoom, _lodgers.FindRoomMove, _lodgers.RoomStep, Patient: true),
 
             // Nothing else to do here.
@@ -123,6 +130,10 @@ public sealed class StationVisitorDriveSystem : EntitySystem
     public void Tick(EntityUid uid, StationVisitorComponent visitor)
     {
         var drive = EnsureComp<StationVisitorDriveComponent>(uid);
+        // Being led somewhere does not keep anybody from running. Fear lets go of the guide.
+        if (visitor.FollowTarget != null)
+            _mind.WantsThreat(uid);
+
         if (visitor.FollowTarget != null || TryComp<StationVisitorSocialComponent>(uid, out var social) && social.Hostile)
         {
             // A visitor led somewhere can still get its order, but not one that is out for a fight.
@@ -152,7 +163,7 @@ public sealed class StationVisitorDriveSystem : EntitySystem
 
         foreach (var entry in _pyramid)
         {
-            if (visitor.Leaving && entry.Drive != VisitorDrive.Leave)
+            if (visitor.Leaving && entry.Drive is not (VisitorDrive.Leave or VisitorDrive.Threat))
                 continue;
 
             if (IsBlocked(drive, entry.Drive))
@@ -202,6 +213,11 @@ public sealed class StationVisitorDriveSystem : EntitySystem
     private static bool IsEngaged(VisitorDrive drive)
     {
         return drive is not (VisitorDrive.None or VisitorDrive.Seat);
+    }
+
+    public bool IsSeated(EntityUid uid)
+    {
+        return _buckle.IsBuckled(uid) && !_visitors.IsInWheelchair(uid);
     }
 
     public bool HasDrive(EntityUid uid)

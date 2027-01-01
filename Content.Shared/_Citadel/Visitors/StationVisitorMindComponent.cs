@@ -51,6 +51,33 @@ public sealed partial class StationVisitorMindComponent : Component
     [DataField]
     public TimeSpan NextThreatCheck;
 
+    /// <summary>
+    /// The visitor runs or hides until this time. It is moved on while the danger is near.
+    /// </summary>
+    [DataField]
+    public TimeSpan PanicUntil;
+
+    [DataField]
+    public bool Panicked;
+
+    /// <summary>
+    /// When the visitor noticed the danger itself for the last time.
+    /// </summary>
+    [DataField]
+    public TimeSpan ThreatSeen;
+
+    /// <summary>
+    /// The chosen hiding place.
+    /// </summary>
+    [DataField]
+    public EntityCoordinates? Shelter;
+
+    [DataField]
+    public TimeSpan NextShelter;
+
+    [DataField]
+    public TimeSpan NextHideGesture;
+
     [DataField]
     public TimeSpan NextAmbient;
 

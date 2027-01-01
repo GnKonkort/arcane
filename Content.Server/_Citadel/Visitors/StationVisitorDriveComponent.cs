@@ -39,6 +39,8 @@ public enum VisitorDrive : byte
     Collect,
     Seat,
     Listen,
+    Play,
+    HomeLife,
     Room,
     Wander,
 }

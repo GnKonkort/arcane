@@ -18,8 +18,10 @@ public sealed class LodgerMonitorBuiState : BoundUserInterfaceState
     public int Occupied;
     public string Status = string.Empty;
     public string Beacon = string.Empty;
+    public int Comfort;
+    public int Rent;
+    public string Lacks = string.Empty;
     public List<LodgerMonitorEntry> Lodgers = new();
-    public List<string> Tasks = new();
 }
 
 [Serializable, NetSerializable]
@@ -30,7 +32,7 @@ public sealed class LodgerMonitorEntry
     public string Health = string.Empty;
     public string Lust = string.Empty;
     public string Hunger = string.Empty;
-    public string Need = string.Empty;
+    public string Mood = string.Empty;
     public List<string> Tasks = new();
 }
 

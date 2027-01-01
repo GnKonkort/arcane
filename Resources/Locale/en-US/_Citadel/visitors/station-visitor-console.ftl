@@ -28,3 +28,7 @@ station-visitor-console-no-spawn = No visitor spawn point is available.
 station-visitor-console-no-room = The station already has enough visitors.
 station-visitor-thanks-paid = Thank you. Here are {$amount} credits.
 station-visitor-recall-start = Alright, I am going to cryo.
+station-visitor-console-rating = Average rating: { $value } of 5
+station-visitor-console-no-rating = No ratings yet.
+station-visitor-console-reviews = Reviews of departed visitors
+station-visitor-console-no-reviews = Nobody has left yet.

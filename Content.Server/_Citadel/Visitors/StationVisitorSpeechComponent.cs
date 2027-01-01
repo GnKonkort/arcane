@@ -13,6 +13,15 @@ public sealed partial class StationVisitorSpeechComponent : Component
     public TimeSpan LastSaid;
 
     /// <summary>
+    /// The latest line as it was heard, and how many there have been.
+    /// </summary>
+    [ViewVariables]
+    public string LastText = string.Empty;
+
+    [ViewVariables]
+    public int Said;
+
+    /// <summary>
     /// The latest lines, oldest first. None of them is said again while another one fits.
     /// </summary>
     [ViewVariables]

@@ -28,3 +28,7 @@ station-visitor-console-no-spawn = Нет доступной точки появ
 station-visitor-console-no-room = На станции уже достаточно посетителей.
 station-visitor-thanks-paid = Спасибо. Вот {$amount} кредитов.
 station-visitor-recall-start = Хорошо, я иду в крио.
+station-visitor-console-rating = Средняя оценка: { $value } из 5
+station-visitor-console-no-rating = Оценок пока нет.
+station-visitor-console-reviews = Отзывы уехавших
+station-visitor-console-no-reviews = Никто ещё не уехал.

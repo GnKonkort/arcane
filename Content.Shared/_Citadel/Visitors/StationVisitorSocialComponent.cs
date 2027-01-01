@@ -86,6 +86,33 @@ public sealed partial class StationVisitorSocialComponent : Component
     [DataField]
     public Dictionary<string, int> Reputation = new();
 
+    /// <summary>
+    /// What each opinion comes from, the latest first.
+    /// </summary>
+    [ViewVariables]
+    public Dictionary<string, List<string>> Reasons = new();
+
+    /// <summary>
+    /// How many times in a row somebody has done the same favor.
+    /// </summary>
+    [ViewVariables]
+    public Dictionary<(string Key, string Reason), (int Count, TimeSpan At)> Favors = new();
+
+    [ViewVariables]
+    public EntityUid? LastAttacker;
+
+    [ViewVariables]
+    public TimeSpan LastAttackAt;
+
+    /// <summary>
+    /// Who treated the visitor last. A cure is their merit.
+    /// </summary>
+    [ViewVariables]
+    public EntityUid? LastHelper;
+
+    [ViewVariables]
+    public TimeSpan LastHelpAt;
+
     [DataField]
     public HashSet<string> Contacts = new();
 

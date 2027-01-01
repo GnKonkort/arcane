@@ -7,6 +7,7 @@ using Content.Shared.Buckle.Components;
 using Content.Shared.Damage.Components;
 using Content.Shared.Destructible;
 using Content.Shared.Doors.Components;
+using Content.Shared.Examine;
 using Content.Shared.Interaction;
 using Content.Shared.Mobs;
 using Content.Shared.Mobs.Components;
@@ -19,6 +20,7 @@ using Content.Shared.Storage.Components;
 using Content.Shared.Tag;
 using Content.Shared.Tools.Systems;
 using Robust.Server.GameObjects;
+using Robust.Shared.Containers;
 using Robust.Shared.GameObjects;
 using Robust.Shared.Map;
 using Robust.Shared.Map.Components;
@@ -62,6 +64,8 @@ public sealed partial class LodgerMonitorSystem : EntitySystem
     [Dependency] private readonly SharedBuckleSystem _buckle = default!;
     [Dependency] private readonly StationVisitorSpeechSystem _speech = default!;
     [Dependency] private readonly EntityLookupSystem _lookup = default!;
+    [Dependency] private readonly SharedContainerSystem _containers = default!;
+    [Dependency] private readonly ExamineSystemShared _examine = default!;
 
     private readonly Dictionary<EntityUid, EntityUid> _pendingBeacon = new();
     private readonly Dictionary<EntityUid, GuestVisit> _guests = new();
@@ -262,7 +266,6 @@ public sealed partial class LodgerMonitorSystem : EntitySystem
         }
 
         beds = CountBeds(gridUid, grid, seen);
-        CountStorage(gridUid, grid, seen);
         if (tiles < MinTiles)
             return LodgerRoomState.TooSmall;
         if (beds <= 0)
@@ -324,20 +327,6 @@ public sealed partial class LodgerMonitorSystem : EntitySystem
         return beds;
     }
 
-    private void CountStorage(EntityUid gridUid, MapGridComponent grid, HashSet<Vector2i> room)
-    {
-        foreach (var tile in room)
-        {
-            var anchored = _maps.GetAnchoredEntitiesEnumerator(gridUid, grid, tile);
-            while (anchored.MoveNext(out var uid))
-            {
-                if (uid == null)
-                    continue;
-                _ = HasComp<StorageComponent>(uid.Value) || HasComp<EntityStorageComponent>(uid.Value);
-            }
-        }
-    }
-
     private bool IsBed(EntityUid uid)
     {
         if (!TryComp<StrapComponent>(uid, out var strap) || !strap.Enabled)
@@ -386,77 +375,14 @@ public sealed partial class LodgerMonitorSystem : EntitySystem
         lodger.Monitor = monitor;
         lodger.MovedIn = _timing.CurTime;
         lodger.Tasks.Clear();
-        lodger.NextTask = _timing.CurTime + TimeSpan.FromMinutes(2);
+        SettleIn(lodger);
+        lodger.StayUntil = _timing.CurTime + TimeSpan.FromMinutes(_random.NextFloat(45f, 75f));
+        lodger.NextRent = _timing.CurTime + RentTime;
+        lodger.NextComfort = _timing.CurTime + TimeSpan.FromMinutes(1);
         lodger.NextInvite = _timing.CurTime + TimeSpan.FromMinutes(1);
         visitor.NextGlobalWander = _timing.CurTime + TimeSpan.FromMinutes(_random.NextFloat(4f, 7f));
-        var first = _visitors.CreateLodgerTask();
-        _visitors.ApplyLodgerTask(visitor, first);
-        lodger.Tasks.Add(first);
-    }
-
-    private void UpdateLodgers()
-    {
-        var query = EntityQueryEnumerator<LodgerComponent, StationVisitorComponent>();
-        while (query.MoveNext(out var uid, out var lodger, out var visitor))
-        {
-            if (visitor.Leaving || !TryComp<MobStateComponent>(uid, out var state) || state.CurrentState == MobState.Dead)
-            {
-                Release(uid);
-                continue;
-            }
-
-            if (visitor.Completed)
-            {
-                if (lodger.Tasks.Count > 0)
-                    lodger.Tasks.RemoveAt(0);
-                if (lodger.Tasks.Count == 0)
-                    lodger.Tasks.Add(_visitors.CreateLodgerTask());
-                _visitors.ApplyLodgerTask(visitor, lodger.Tasks[0]);
-            }
-
-            if (_timing.CurTime >= lodger.NextTask && lodger.Tasks.Count < 5)
-            {
-                lodger.NextTask = _timing.CurTime + TimeSpan.FromMinutes(3);
-                lodger.Tasks.Add(_visitors.CreateLodgerTask());
-            }
-
-            if (_timing.CurTime >= lodger.NextInvite)
-            {
-                lodger.NextInvite = _timing.CurTime + TimeSpan.FromMinutes(2);
-                TryInvite(uid, lodger);
-            }
-
-            if (_timing.CurTime >= lodger.NextStore && _drives.IsFree(uid) && IsInRoom(uid, lodger.Monitor))
-            {
-                lodger.NextStore = _timing.CurTime + TimeSpan.FromSeconds(_random.NextFloat(12f, 24f));
-                TryStore(uid, lodger.Monitor);
-            }
-
-            if (TryComp<LodgerMonitorComponent>(lodger.Monitor, out _))
-                UpdateUi(lodger.Monitor);
-        }
-    }
-
-    private string TaskText(LodgerComponent lodger, StationVisitorComponent visitor)
-    {
-        if (lodger.Tasks.Count > 0 && !string.IsNullOrWhiteSpace(lodger.Tasks[0].Text))
-            return lodger.Tasks[0].Text;
-
-        return visitor.Task == StationVisitorTask.Produce
-            ? Loc.GetString("lodger-monitor-task-production")
-            : Loc.GetString("lodger-monitor-task-service");
-    }
-
-    private static List<string> TaskLines(LodgerComponent lodger)
-    {
-        var lines = new List<string>();
-        foreach (var task in lodger.Tasks)
-        {
-            if (!string.IsNullOrWhiteSpace(task.Text))
-                lines.Add(task.Text);
-        }
-
-        return lines;
+        // What it came for stays the first request, and the rest follows from its life here.
+        visitor.NeedKnown = true;
     }
 
     /// <summary>
@@ -782,10 +708,13 @@ public sealed partial class LodgerMonitorSystem : EntitySystem
             BedCount = ent.Comp.BedCount,
             Status = StatusText(ent.Owner, ent.Comp),
             Beacon = BeaconText(ent.Comp),
+            Comfort = Comfort(ent),
+            Lacks = LacksText(ent),
+            Rent = _rent.GetValueOrDefault(ent.Owner),
         };
 
         var lodgers = EntityQueryEnumerator<LodgerComponent, StationVisitorComponent, MetaDataComponent>();
-        while (lodgers.MoveNext(out var uid, out var lodger, out var visitor, out var meta))
+        while (lodgers.MoveNext(out var uid, out var lodger, out _, out var meta))
         {
             if (lodger.Monitor != ent.Owner)
                 continue;
@@ -797,12 +726,11 @@ public sealed partial class LodgerMonitorSystem : EntitySystem
                 Health = HealthText(uid),
                 Lust = LustText(uid),
                 Hunger = HungerText(uid),
-                Need = TaskText(lodger, visitor),
-                Tasks = TaskLines(lodger),
+                Mood = Loc.GetString("lodger-monitor-mood", ("mood", Loc.GetString($"station-visitor-mood-{_persona.Level(uid).ToString().ToLowerInvariant()}")))
+                    + (lodger.Taste.Length == 0 ? string.Empty : "\n" + Loc.GetString("lodger-monitor-taste", ("what", Loc.GetString($"lodger-monitor-taste-{lodger.Taste}")))),
+                Tasks = TaskTexts(uid),
             };
             state.Lodgers.Add(entry);
-            foreach (var task in lodger.Tasks)
-                state.Tasks.Add($"{meta.EntityName}: {task.Text}");
         }
 
         state.Occupied = state.Lodgers.Count;

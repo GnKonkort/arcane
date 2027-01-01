@@ -65,9 +65,12 @@ public sealed partial class StationVisitorOrderSystem : EntitySystem
     [Dependency] private readonly UserInterfaceSystem _ui = default!;
     [Dependency] private readonly StationVisitorBeaconSystem _beacons = default!;
     [Dependency] private readonly StationVisitorDriveSystem _drives = default!;
+    [Dependency] private readonly StationVisitorSocialSystem _social = default!;
     [Dependency] private readonly StationVisitorNeedsSystem _needs = default!;
     [Dependency] private readonly StationVisitorSpeechSystem _speech = default!;
     [Dependency] private readonly StationVisitorSystem _visitors = default!;
+    [Dependency] private readonly LodgerMonitorSystem _lodgers = default!;
+    [Dependency] private readonly StationVisitorPersonaSystem _persona = default!;
 
     private int _lastId;
     private TimeSpan _nextUpdate;
@@ -262,6 +265,10 @@ public sealed partial class StationVisitorOrderSystem : EntitySystem
             item = wanted;
             name = visitor.WantedName;
         }
+        else if (_lodgers.TryGetWantedMeal(uid, drink, out var asked, out name))
+        {
+            item = asked;
+        }
         else if (!TryPickFor(uid, drink, out item, out name))
         {
             orders.NextOrder = _timing.CurTime + OrderTime;
@@ -322,10 +329,15 @@ public sealed partial class StationVisitorOrderSystem : EntitySystem
 
         Log.Info($"visitor {ToPrettyString(ent)} received {order.Item} from {ToPrettyString(user)}");
         if (order.ForVisit && WantsVisitOrder(ent, order.Drink) && ent.Comp.WantedPrototype == order.Item)
-            _visitors.CompleteNeed(ent);
+            _visitors.CompleteNeed(ent, user);
         else
+        {
             _visitors.PayForOrder(ent);
+            _social.Thank(ent, user, StationVisitorReputation.Order, "order");
+        }
+
         _speech.SayLater(ent, "served", 3.5f, user);
+        _persona.Feel(ent, "fed", 20, 15f);
 
         // An earlier failure to find a meal must not keep the visitor from this one.
         _drives.Unblock(ent, VisitorDrive.Meal);
@@ -419,6 +431,9 @@ public sealed partial class StationVisitorOrderSystem : EntitySystem
 
         orders.Open.RemoveAll(expired.Contains);
         Pause(orders, TimeSpan.FromMinutes(_random.NextFloat(10f, 15f)));
+        _persona.Feel(uid, "waited", -18, 12f);
+        if (_random.Prob(0.5f))
+            _persona.Sound(uid, "Sigh");
         _speech.Answer(uid, "order-expired", null, ("item", expired[0].Name));
         Refresh(expired);
     }

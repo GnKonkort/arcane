@@ -63,5 +63,17 @@ public sealed partial class StationVisitorArchiveEntry
     public Dictionary<string, int> Reputation = new();
 
     [DataField]
+    public Dictionary<string, List<string>> Reasons = new();
+
+    /// <summary>
+    /// Locale keys of the life story, so a friend comes back with the same one.
+    /// </summary>
+    [DataField]
+    public Dictionary<string, string> Facts = new();
+
+    [DataField]
+    public string Hobby = string.Empty;
+
+    [DataField]
     public HashSet<string> Contacts = new();
 }

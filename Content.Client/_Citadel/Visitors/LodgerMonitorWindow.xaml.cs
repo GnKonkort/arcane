@@ -45,6 +45,10 @@ public sealed partial class LodgerMonitorWindow : FancyWindow
         BeaconLabel.Text = Loc.GetString("lodger-monitor-beacon", ("beacon", state.Beacon));
         CapacityLabel.Text = Loc.GetString("lodger-monitor-capacity", ("beds", state.BedCount), ("occupied", state.Occupied));
         TilesLabel.Text = Loc.GetString("lodger-monitor-tiles", ("tiles", state.TileCount));
+        ComfortLabel.Text = Loc.GetString("lodger-monitor-comfort", ("value", state.Comfort));
+        ComfortBar.Value = state.Comfort;
+        LacksLabel.SetMessage(state.Lacks);
+        RentLabel.Text = Loc.GetString("lodger-monitor-rent", ("amount", state.Rent));
         AcceptButton.Text = Loc.GetString(state.Accepting ? "lodger-monitor-accept-on" : "lodger-monitor-accept-off");
         RebuildLodgerList();
 
@@ -94,12 +98,9 @@ public sealed partial class LodgerMonitorWindow : FancyWindow
         HealthLabel.Text = lodger.Health;
         LustLabel.Text = lodger.Lust;
         HungerLabel.Text = lodger.Hunger;
+        MoodLabel.Text = lodger.Mood;
         SetPortrait(lodger.Lodger);
-        SetTask(Task1, 0, lodger.Tasks);
-        SetTask(Task2, 1, lodger.Tasks);
-        SetTask(Task3, 2, lodger.Tasks);
-        SetTask(Task4, 3, lodger.Tasks);
-        SetTask(Task5, 4, lodger.Tasks);
+        ShowTasks(lodger.Tasks);
     }
 
     private void SetTabs(bool info)
@@ -158,16 +159,21 @@ public sealed partial class LodgerMonitorWindow : FancyWindow
         PortraitHost.AddChild(sprite);
     }
 
-    private static void SetTask(Label label, int index, List<string> tasks)
+    private void ShowTasks(List<string> tasks)
     {
-        if (index >= tasks.Count || string.IsNullOrWhiteSpace(tasks[index]))
+        TaskList.RemoveAllChildren();
+        if (tasks.Count == 0)
         {
-            label.Visible = false;
-            label.Text = string.Empty;
+            TaskList.AddChild(new Label { Text = Loc.GetString("lodger-monitor-no-tasks") });
             return;
         }
 
-        label.Visible = true;
-        label.Text = tasks[index];
+        for (var i = 0; i < tasks.Count; i++)
+        {
+            // Long requests wrap instead of running out of the window.
+            var line = new RichTextLabel { HorizontalExpand = true };
+            line.SetMessage($"{i + 1}. {tasks[i]}");
+            TaskList.AddChild(line);
+        }
     }
 }

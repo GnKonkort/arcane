@@ -18,7 +18,11 @@ public sealed class StationVisitorConsoleBuiState(
     int totalPaid,
     bool arrivalsBlocked,
     StationVisitorSpawnMode spawnMode,
-    int forceCallCooldownSeconds) : BoundUserInterfaceState
+    int forceCallCooldownSeconds,
+    int limit,
+    bool limitSet,
+    float rating,
+    List<StationVisitorReview> reviews) : BoundUserInterfaceState
 {
     public int CurrentVisitors { get; } = currentVisitors;
     public int TotalVisitors { get; } = totalVisitors;
@@ -29,6 +33,18 @@ public sealed class StationVisitorConsoleBuiState(
     public bool ArrivalsBlocked { get; } = arrivalsBlocked;
     public StationVisitorSpawnMode SpawnMode { get; } = spawnMode;
     public int ForceCallCooldownSeconds { get; } = forceCallCooldownSeconds;
+    public int Limit { get; } = limit;
+
+    /// <summary>
+    /// False when the popularity of the station decides.
+    /// </summary>
+    public bool LimitSet { get; } = limitSet;
+
+    /// <summary>
+    /// The average number of stars. Zero while there are no reviews.
+    /// </summary>
+    public float Rating { get; } = rating;
+    public List<StationVisitorReview> Reviews { get; } = reviews;
 }
 
 [Serializable, NetSerializable]
@@ -36,6 +52,15 @@ public sealed class StationVisitorConsoleRecallMessage : BoundUserInterfaceMessa
 
 [Serializable, NetSerializable]
 public sealed class StationVisitorConsoleForceCallMessage : BoundUserInterfaceMessage;
+
+/// <summary>
+/// Sets the most visitors at a time. Null gives the choice back to the popularity of the station.
+/// </summary>
+[Serializable, NetSerializable]
+public sealed class StationVisitorConsoleSetLimitMessage(int? limit) : BoundUserInterfaceMessage
+{
+    public int? Limit { get; } = limit;
+}
 
 [Serializable, NetSerializable]
 public sealed class StationVisitorConsoleToggleBanMessage : BoundUserInterfaceMessage;

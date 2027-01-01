@@ -11,31 +11,39 @@ public enum StationVisitorUiKey : byte
 [Serializable, NetSerializable]
 public sealed class StationVisitorBuiState(
     string visitorName,
-    string job,
-    string dialog,
-    bool needKnown,
-    bool following,
-    bool completed) : BoundUserInterfaceState
+    string subtitle,
+    string line,
+    List<StationVisitorDialogOption> options,
+    bool waiting) : BoundUserInterfaceState
 {
     public string VisitorName { get; } = visitorName;
-    public string Job { get; } = job;
-    public string Dialog { get; } = dialog;
-    public bool NeedKnown { get; } = needKnown;
-    public bool Following { get; } = following;
-    public bool Completed { get; } = completed;
+    public string Subtitle { get; } = subtitle;
+
+    /// <summary>
+    /// What the visitor said last.
+    /// </summary>
+    public string Line { get; } = line;
+
+    public List<StationVisitorDialogOption> Options { get; } = options;
+
+    /// <summary>
+    /// The player has just said something, and the answer is on its way.
+    /// </summary>
+    public bool Waiting { get; } = waiting;
+}
+
+/// <summary>
+/// A line the player can say.
+/// </summary>
+[Serializable, NetSerializable]
+public sealed class StationVisitorDialogOption(string id, string text)
+{
+    public string Id { get; } = id;
+    public string Text { get; } = text;
 }
 
 [Serializable, NetSerializable]
-public sealed class StationVisitorAskMessage : BoundUserInterfaceMessage;
-
-[Serializable, NetSerializable]
-public sealed class StationVisitorFollowMessage : BoundUserInterfaceMessage;
-
-[Serializable, NetSerializable]
-public sealed class StationVisitorStopFollowMessage : BoundUserInterfaceMessage;
-
-[Serializable, NetSerializable]
-public sealed class StationVisitorLeaveMessage : BoundUserInterfaceMessage;
-
-[Serializable, NetSerializable]
-public sealed class StationVisitorTalkMessage : BoundUserInterfaceMessage;
+public sealed class StationVisitorChoiceMessage(string id) : BoundUserInterfaceMessage
+{
+    public string Id { get; } = id;
+}

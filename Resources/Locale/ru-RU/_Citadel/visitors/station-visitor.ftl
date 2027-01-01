@@ -1,12 +1,5 @@
 station-visitor-verb = Поговорить
-station-visitor-window-title = Посетитель
-station-visitor-ask = Спросить, что им нужно
-station-visitor-follow = Позвать за собой
-station-visitor-stop-follow = Попросить перестать следовать
-station-visitor-leave = Попросить покинуть станцию
-station-visitor-job = Должность: {$job}
 station-visitor-unknown-need = Посетитель пока ничего не рассказал.
-station-visitor-thanks = Спасибо, этого достаточно.
 station-visitor-follow-start = Хорошо, я пойду за вами.
 station-visitor-follow-stop = Хорошо, я останусь здесь.
 station-visitor-leave-start = Хорошо, я вернусь на шаттл.

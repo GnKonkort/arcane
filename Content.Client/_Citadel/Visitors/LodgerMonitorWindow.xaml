@@ -22,6 +22,10 @@
                     <Label Name="BeaconLabel" />
                     <Label Name="CapacityLabel" />
                     <Label Name="TilesLabel" />
+                    <Label Name="ComfortLabel" />
+                    <ProgressBar Name="ComfortBar" MinValue="0" MaxValue="100" SetHeight="14" HorizontalExpand="True" />
+                    <RichTextLabel Name="LacksLabel" HorizontalExpand="True" />
+                    <Label Name="RentLabel" />
                     <Button Name="AcceptButton" HorizontalAlignment="Left" />
                 </BoxContainer>
             </PanelContainer>
@@ -49,6 +53,7 @@
                             <Label Name="HealthLabel" />
                             <Label Name="LustLabel" />
                             <Label Name="HungerLabel" />
+                            <Label Name="MoodLabel" />
                         </BoxContainer>
                     </BoxContainer>
                 </BoxContainer>
@@ -57,13 +62,9 @@
                 <PanelContainer.PanelOverride>
                     <gfx:StyleBoxFlat BackgroundColor="#1C2228" BorderColor="#3D4852" BorderThickness="1" />
                 </PanelContainer.PanelOverride>
-                <BoxContainer Orientation="Vertical" Margin="10" SeparationOverride="4">
-                    <Label Name="Task1" />
-                    <Label Name="Task2" />
-                    <Label Name="Task3" />
-                    <Label Name="Task4" />
-                    <Label Name="Task5" />
-                </BoxContainer>
+                <ScrollContainer HScrollEnabled="False" Margin="10">
+                    <BoxContainer Name="TaskList" Orientation="Vertical" HorizontalExpand="True" SeparationOverride="8" />
+                </ScrollContainer>
             </PanelContainer>
         </BoxContainer>
     </BoxContainer>

@@ -22,6 +22,8 @@ public sealed partial class StationVisitorSystem
     private static readonly TimeSpan WanderCooldown = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan WanderRetry = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan StrapPatience = TimeSpan.FromMinutes(5);
+    private const float SeatRange = 5f;
+    private const float TableRange = 2.2f;
 
     public void SetMoveTarget(EntityUid uid, EntityCoordinates target)
     {
@@ -229,16 +231,43 @@ public sealed partial class StationVisitorSystem
         if (_buckle.IsBuckled(uid))
             return true;
 
-        foreach (var strap in _lookup.GetEntitiesInRange<StrapComponent>(Transform(uid).Coordinates, 3.5f))
+        // A seat next to somebody is better than an empty corner, except for the shy.
+        EntityUid? best = null;
+        var bestScore = float.MinValue;
+        var shy = CompOrNull<StationVisitorSocialComponent>(uid)?.Character == StationVisitorCharacter.Shy;
+        foreach (var strap in _lookup.GetEntitiesInRange<StrapComponent>(Transform(uid).Coordinates, SeatRange))
         {
             if (strap.Comp.BuckledEntities.Count > 0 || HasComp<VehicleComponent>(strap))
                 continue;
 
-            SetMoveTarget(uid, strap.Owner);
-            return true;
+            var score = CountSeated(uid, Transform(strap).Coordinates) * (shy ? -1f : 1f) + _random.NextFloat(0.8f);
+            if (score <= bestScore)
+                continue;
+
+            best = strap;
+            bestScore = score;
         }
 
-        return false;
+        if (best is not { } seat)
+            return false;
+
+        SetMoveTarget(uid, seat);
+        return true;
+    }
+
+    /// <summary>
+    /// Visitors who sit at the same table, that is, right beside the place.
+    /// </summary>
+    private int CountSeated(EntityUid uid, EntityCoordinates place)
+    {
+        var count = 0;
+        foreach (var other in _lookup.GetEntitiesInRange<StationVisitorComponent>(place, TableRange))
+        {
+            if (other.Owner != uid && _buckle.IsBuckled(other) && !IsInWheelchair(other))
+                count++;
+        }
+
+        return count;
     }
 
     public VisitorStep SeatStep(EntityUid uid)
@@ -267,7 +296,9 @@ public sealed partial class StationVisitorSystem
             if (!_buckle.TryBuckle(uid, uid, strap, popup: false))
                 continue;
 
-            visitor.SitUntil = _timing.CurTime + TimeSpan.FromSeconds(_random.NextFloat(18f, 40f));
+            // Company keeps people at the table.
+            var company = CountSeated(uid, Transform(uid).Coordinates) > 0;
+            visitor.SitUntil = _timing.CurTime + TimeSpan.FromSeconds(company ? _random.NextFloat(90f, 220f) : _random.NextFloat(25f, 60f));
             return true;
         }
 
@@ -300,7 +331,12 @@ public sealed partial class StationVisitorSystem
             return VisitorStep.Failed;
 
         if (visitor.ListenUntil == TimeSpan.Zero)
-            visitor.ListenUntil = _timing.CurTime + TimeSpan.FromSeconds(_random.NextFloat(12f, 24f));
+        {
+            visitor.ListenUntil = _timing.CurTime + TimeSpan.FromSeconds(_random.NextFloat(20f, 50f));
+            _persona.Feel(uid, "music", 8, 5f);
+            if (_random.Prob(0.5f))
+                _persona.Gesture(uid, "dance");
+        }
 
         if (visitor.ListenUntil > _timing.CurTime)
             return VisitorStep.Running;
@@ -397,6 +433,7 @@ public sealed partial class StationVisitorSystem
         visitor.PreviousPlace = visitor.CurrentPlace;
         visitor.CurrentPlace = goal;
         _lodgers.StartOuting(uid);
+        _leisure.GetReady(uid);
         EndWander(uid, visitor, true);
         return VisitorStep.Done;
     }
@@ -427,6 +464,10 @@ public sealed partial class StationVisitorSystem
 
     private bool TryPickWanderGoal(EntityUid uid, StationVisitorComponent visitor, TransformComponent xform, out EntityUid goal)
     {
+        // Some know exactly what they want to do.
+        if (!_needs.HearsAlert(uid) && _random.Prob(0.35f) && _leisure.TryPickFarToy(uid, toy => CanWanderTo(uid, visitor, xform, toy), out goal))
+            return true;
+
         // A lodger goes out to use a place, and there is nothing to use in a corridor.
         if (!HasComp<LodgerComponent>(uid) && _random.Prob(0.25f) && _corridors.TryPickCorridor(uid, xform, corridor => CanWanderTo(uid, visitor, xform, corridor), out goal))
             return true;

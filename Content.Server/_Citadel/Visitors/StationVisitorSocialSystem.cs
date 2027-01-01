@@ -1,5 +1,6 @@
 using System.Linq;
 using System.Numerics;
+using Content.Server._Citadel.NPC;
 using Content.Server.AlertLevel;
 using Content.Server.Cargo.Systems;
 using Content.Server.Humanoid;
@@ -74,6 +75,9 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
     [Dependency] private readonly StationVisitorDriveSystem _drives = default!;
     [Dependency] private readonly StationVisitorOrderSystem _orders = default!;
     [Dependency] private readonly StationVisitorSpeechSystem _speech = default!;
+    [Dependency] private readonly StationVisitorPersonaSystem _persona = default!;
+    [Dependency] private readonly StationVisitorReviewSystem _reviews = default!;
+    [Dependency] private readonly NpcGunDebugSystem _debug = default!;
 
     public override void Initialize()
     {
@@ -198,6 +202,9 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
             Character = social.Character,
             Traits = social.Traits,
             Reputation = new Dictionary<string, int>(social.Reputation),
+            Reasons = social.Reasons.ToDictionary(pair => pair.Key, pair => pair.Value.ToList()),
+            Facts = TryComp<StationVisitorPersonaComponent>(uid, out var persona) ? new Dictionary<string, string>(persona.Facts) : new(),
+            Hobby = persona?.Hobby.ToString() ?? string.Empty,
             Contacts = new HashSet<string>(social.Contacts),
         });
     }
@@ -217,7 +224,7 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
                 continue;
 
             var rep = GetReputation(social, key, station);
-            list.Add(new StationVisitorReputationEntry(0, Name(uid), visitor.JobName, rep, true, false));
+            list.Add(new StationVisitorReputationEntry(0, Name(uid), visitor.JobName, rep, true, false, RankText(social.Reputation, key), ReasonsText(social.Reasons, key)));
         }
 
         if (TryComp<StationVisitorArchiveComponent>(station.Value, out var archive))
@@ -228,7 +235,7 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
                     continue;
 
                 var rep = entry.Reputation.GetValueOrDefault(key, StationVisitorReputation.Starting(_visitors.GetRecord(station.Value).Popularity));
-                list.Add(new StationVisitorReputationEntry(entry.Id, entry.Name, entry.Job, rep, false, true));
+                list.Add(new StationVisitorReputationEntry(entry.Id, entry.Name, entry.Job, rep, false, true, RankText(entry.Reputation, key), ReasonsText(entry.Reasons, key)));
             }
         }
 
@@ -250,8 +257,7 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
         if (!entry.Contacts.Contains(key))
             return false;
 
-        var record = _visitors.GetRecord(station.Value);
-        if (_visitors.CountVisitors(station.Value) >= StationVisitorEconomy.MaxVisitors(record.Popularity))
+        if (_visitors.CountVisitors(station.Value) >= _visitors.MaxVisitors(station.Value))
             return false;
 
         if (!_visitors.TryGetRecallCoordinates(station.Value, out var coords))
@@ -289,7 +295,7 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
 
         social.TalkReady[key] = _timing.CurTime + StationVisitorReputation.TalkCooldown;
         _speech.Chat(visitor, user);
-        AddReputation(visitor, social, user, StationVisitorReputation.Talk);
+        AddReputation(visitor, social, user, StationVisitorReputation.Talk, "talk");
         return true;
     }
 
@@ -299,7 +305,7 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
             return false;
 
         var gain = StationVisitorReputation.Gift(_pricing.GetPrice(item));
-        AddReputation(visitor, social, user, gain);
+        AddFavor(visitor, social, user, gain, "gift", pause: false);
         _speech.Answer(visitor, "gift", user);
         return true;
     }
@@ -574,14 +580,21 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
         if (origin == ent.Owner || !Exists(origin))
             return;
 
+        // A cut of a surgeon is a part of the cure.
+        if (IsOperating(ent, origin))
+        {
+            NoteHelp(social, origin);
+            return;
+        }
+
         _mind.Remember(ent, Name(origin), "hurt");
+        _persona.Feel(ent, "hurt", -30, 15f);
         InterruptSex(ent);
         ReleaseHold(ent);
 
         if (HasComp<ActorComponent>(origin) && !HasComp<StationVisitorComponent>(origin))
         {
-            AddReputation(ent, social, origin, StationVisitorReputation.Damage(args.DamageDelta.GetTotal().Float()));
-            LowerStation(ent.Comp, 1);
+            NoteAssault(ent, social, origin, args.DamageDelta.GetTotal().Float());
             _speech.Answer(ent, "hurt", origin);
             if (GetReputation(social, origin) <= StationVisitorReputation.Hostile)
             {
@@ -626,6 +639,7 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
 
         var partner = social.Partner;
         EndBusy(uid, social);
+        _persona.Feel(uid, "company", 8, 8f);
         if (TryComp<StationVisitorSocialComponent>(partner, out var partnerSocial) && partnerSocial.Partner == uid)
             EndBusy(partner.Value, partnerSocial);
     }
@@ -660,7 +674,7 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
         if (!HasComp<ActorComponent>(user))
             return;
 
-        AddReputation(ent, social, user, StationVisitorReputation.Orgasm);
+        AddReputation(ent, social, user, StationVisitorReputation.Orgasm, "intimacy");
     }
 
     private void OnVisitorErp(Entity<StationVisitorComponent> ent, ref ErpInteractionCompletedEvent args)
@@ -733,7 +747,10 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
         if (args.Cancelled || !args.Handled || !TryComp<StationVisitorSocialComponent>(ent, out var social))
             return;
 
-        AddReputation(ent, social, args.User, StationVisitorReputation.Heal);
+        NoteHelp(social, args.User);
+        AddFavor(ent, social, args.User, StationVisitorReputation.Heal, "heal");
+        Witness(ent, args.User, StationVisitorReputation.SawHelp, "saw-help");
+        _persona.Feel(ent, "healed", 12);
         _speech.Answer(ent, "heal", args.User);
     }
 
@@ -742,8 +759,7 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
         if (!TryComp<StationVisitorComponent>(args.Target, out var visitor) || !TryComp<StationVisitorSocialComponent>(args.Target, out var social))
             return;
 
-        AddReputation((args.Target, visitor), social, args.User, StationVisitorReputation.Inject);
-        _speech.Answer(args.Target, "heal", args.User);
+        ReactToInjection((args.Target, visitor), social, args.User, args.Reagents);
     }
 
     private void OnStripped(StationVisitorStrippedEvent args)
@@ -754,7 +770,7 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
         if (social.Horny || GetReputation(social, args.User) > StationVisitorReputation.AcceptErp)
             return;
 
-        AddReputation((args.Target, visitor), social, args.User, -3);
+        AddReputation((args.Target, visitor), social, args.User, StationVisitorReputation.Strip, "strip");
         _speech.Answer(args.Target, "strip", args.User);
         _mind.Remember(args.Target, Name(args.User), "strip");
         TryOpenFly(args.Target);
@@ -767,8 +783,13 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
 
     public void HandleMobState(Entity<StationVisitorComponent> ent, MobStateChangedEvent args)
     {
+        if (args.NewMobState == MobState.Dead)
+            NoteDeath(ent, args.Origin);
         if (args.NewMobState != MobState.Alive || args.OldMobState == MobState.Alive)
             return;
+
+        if (args.OldMobState == MobState.Dead)
+            _reviews.ForgiveDeath(ent);
 
         if (!TryComp<StationVisitorSocialComponent>(ent, out var social) || social.PendingReviver is not { } user)
             return;
@@ -777,7 +798,9 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
         if (!Exists(user))
             return;
 
-        AddReputation(ent, social, user, StationVisitorReputation.Revive);
+        NoteHelp(social, user);
+        AddFavor(ent, social, user, StationVisitorReputation.Revive, "revive");
+        Witness(ent, user, StationVisitorReputation.SawHelp, "saw-help");
         _speech.Answer(ent, "revive", user);
     }
 
@@ -792,7 +815,7 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
         if (!IsDangerAlert(args.AlertLevel))
             return;
 
-        EvacuateStation(args.Station);
+        EvacuateStation(args.Station, args.AlertLevel);
     }
 
     /// <summary>
@@ -804,7 +827,7 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
         var rough = IsRough(interactionId) || (rep < 0 && IsErp(interactionId));
         if (rough)
         {
-            AddReputation(visitor, social, user, rep < 0 && !IsRough(interactionId) ? StationVisitorReputation.NegativeErp : StationVisitorReputation.Rough);
+            AddReputation(visitor, social, user, rep < 0 && !IsRough(interactionId) ? StationVisitorReputation.NegativeErp : StationVisitorReputation.Rough, "rough");
             _speech.Answer(visitor, "rough", user);
             if (GetReputation(social, user) <= StationVisitorReputation.Hostile)
                 BecomeHostile(visitor, social, user);
@@ -839,7 +862,7 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
             return;
 
         social.FriendlyReady[key] = _timing.CurTime + StationVisitorReputation.FriendlyCooldown;
-        AddReputation(visitor, social, user, StationVisitorReputation.Friendly);
+        AddReputation(visitor, social, user, StationVisitorReputation.Friendly, "friendly");
     }
 
     private void TryStartDialogue(EntityUid uid, StationVisitorComponent visitor, StationVisitorSocialComponent social, TransformComponent xform)
@@ -1209,12 +1232,8 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
         if (visitor.Leaving || visitor.Station is not { } station)
             return;
 
-        var popularity = _visitors.GetRecord(station).Popularity;
         var alert = _alerts.GetLevel(station);
-        if (popularity >= 15 && !IsDangerAlert(alert))
-            return;
-
-        if (IsDangerAlert(alert) && _mind.ShouldDelayAlertLeave(uid))
+        if (!IsDangerAlert(alert) || StaysHome(uid, alert) || _mind.ShouldDelayAlertLeave(uid))
             return;
 
         _visitors.SendVisitorToCryo(uid);
@@ -1302,12 +1321,20 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
         _htn.Replan(htn);
     }
 
-    private void EvacuateStation(EntityUid station)
+    /// <summary>
+    /// A lodger locks itself in its room instead of flying off, unless the whole station is about to go.
+    /// </summary>
+    private bool StaysHome(EntityUid uid, string alert)
+    {
+        return alert != "delta" && HasComp<LodgerComponent>(uid);
+    }
+
+    private void EvacuateStation(EntityUid station, string alert)
     {
         var query = EntityQueryEnumerator<StationVisitorComponent, TransformComponent>();
         while (query.MoveNext(out var uid, out var visitor, out var xform))
         {
-            if ((visitor.Station ?? _stations.GetOwningStation(uid, xform)) != station || visitor.Leaving)
+            if ((visitor.Station ?? _stations.GetOwningStation(uid, xform)) != station || visitor.Leaving || StaysHome(uid, alert))
                 continue;
 
             _visitors.SendVisitorToCryo(uid);
@@ -1335,22 +1362,11 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
         var social = EnsureComp<StationVisitorSocialComponent>(uid);
         social.Horny = entry.Horny;
         social.Reputation = new Dictionary<string, int>(entry.Reputation);
+        social.Reasons = entry.Reasons.ToDictionary(pair => pair.Key, pair => pair.Value.ToList());
         social.Contacts = new HashSet<string>(entry.Contacts);
         social.Archived = false;
         _personality.Restore(uid, entry);
-    }
-
-    private void AddReputation(Entity<StationVisitorComponent> visitor, StationVisitorSocialComponent social, EntityUid user, int delta)
-    {
-        var key = CharacterKey(user);
-        var start = visitor.Comp.Station is { } station
-            ? StationVisitorReputation.Starting(_visitors.GetRecord(station).Popularity)
-            : 0;
-        var current = social.Reputation.GetValueOrDefault(key, start);
-        var next = StationVisitorReputation.Clamp(current + delta);
-        social.Reputation[key] = next;
-        if (current < StationVisitorReputation.Friend && next >= StationVisitorReputation.Friend)
-            OfferContacts(visitor, social, key);
+        _persona.Restore(uid, entry);
     }
 
     public bool CanOfferContacts(EntityUid visitor, EntityUid user)
@@ -1444,15 +1460,6 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
             return;
 
         _erp.TryProccessForcedInteraction(visitor.Owner, user, "Handshake");
-    }
-
-    private void LowerStation(StationVisitorComponent visitor, int amount)
-    {
-        if (visitor.Station is not { } station)
-            return;
-
-        var record = _visitors.GetRecord(station);
-        record.Popularity = StationVisitorEconomy.ClampPopularity(record.Popularity - amount);
     }
 
     private static bool IsDangerAlert(string level)
