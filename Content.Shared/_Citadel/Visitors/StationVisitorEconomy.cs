@@ -53,6 +53,14 @@ public static class StationVisitorEconomy
         return Math.Max(50, 100 + comfort * 4 + mood * 2);
     }
 
+    /// <summary>
+    /// What the keeping of one prisoner brings in five minutes. Misery pays less, and a famous station gets more.
+    /// </summary>
+    public static float PrisonPay(int popularity, int mood)
+    {
+        return 150f * Math.Clamp(1f + Math.Min(mood, 0) / 60f, 0.2f, 1f) * BasePay(popularity) / BasePay(StartingPopularity);
+    }
+
     public static int ArrivalGroupSize(int popularity)
     {
         return Math.Clamp(1 + popularity / 20, 1, 5);

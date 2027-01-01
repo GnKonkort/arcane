@@ -1,6 +1,7 @@
 using Content.Server._Citadel.NPC;
 using Content.Server.Nutrition.Components;
 using Content.Server.AlertLevel;
+using Content.Server.NPC.Pathfinding;
 using Content.Shared._Arcane.ERP;
 using Content.Shared._Citadel.ERP;
 using Content.Shared._Citadel.Visitors;
@@ -13,6 +14,7 @@ using Content.Shared.Chemistry.Components.SolutionManager;
 using Content.Shared.Chemistry.EntitySystems;
 using Content.Shared.Chemistry.Reagent;
 using Content.Shared.Examine;
+using Content.Shared.Fluids.Components;
 using Content.Shared.Humanoid;
 using Content.Shared.Interaction;
 using Content.Shared.Item;
@@ -25,6 +27,7 @@ using Content.Shared.Power.EntitySystems;
 using Content.Shared.Station;
 using Content.Shared.VendingMachines;
 using Content.Goobstation.Shared.Vehicles;
+using Robust.Shared.Audio.Systems;
 using Robust.Shared.Map;
 using Robust.Shared.Prototypes;
 using Robust.Shared.Random;
@@ -39,7 +42,9 @@ namespace Content.Server._Citadel.Visitors;
 public sealed partial class StationVisitorNeedsSystem : EntitySystem
 {
     private const string NearbyArousalSource = "visitor-nearby";
+    private const float NearbyArousalLimit = 60f;
 
+    [Dependency] private readonly StationVisitorPrisonSystem _prison = default!;
     [Dependency] private readonly IComponentFactory _factory = default!;
     [Dependency] private readonly IPrototypeManager _proto = default!;
     [Dependency] private readonly IRobustRandom _random = default!;
@@ -51,7 +56,12 @@ public sealed partial class StationVisitorNeedsSystem : EntitySystem
     [Dependency] private readonly ExamineSystemShared _examine = default!;
     [Dependency] private readonly HungerSystem _hunger = default!;
     [Dependency] private readonly IngestionSystem _ingest = default!;
+    [Dependency] private readonly NpcGunDebugSystem _debug = default!;
     [Dependency] private readonly NpcInventorySystem _inventory = default!;
+    [Dependency] private readonly PathfindingSystem _paths = default!;
+    [Dependency] private readonly SharedAudioSystem _audio = default!;
+    [Dependency] private readonly StationVisitorPantrySystem _pantry = default!;
+    [Dependency] private readonly StationVisitorPersonaSystem _persona = default!;
     [Dependency] private readonly MobStateSystem _mobState = default!;
     [Dependency] private readonly OpenableSystem _openable = default!;
     [Dependency] private readonly SharedPowerReceiverSystem _power = default!;
@@ -79,7 +89,12 @@ public sealed partial class StationVisitorNeedsSystem : EntitySystem
         while (query.MoveNext(out var uid, out var needs, out var visitor, out var xform))
         {
             if (!_mobState.IsAlive(uid) || visitor.Leaving)
+            {
+                // Nobody counts the limit any more, so nothing may go on adding up.
+                if (TryComp<ArousalComponent>(uid, out var lust) && lust.PassiveSources.ContainsKey(NearbyArousalSource))
+                    _arousal.RemovePassiveSource(uid, NearbyArousalSource, lust);
                 continue;
+            }
 
             if (_timing.CurTime >= needs.NextArousalCheck)
             {
@@ -173,7 +188,7 @@ public sealed partial class StationVisitorNeedsSystem : EntitySystem
         var query = EntityQueryEnumerator<VendingMachineComponent, TransformComponent>();
         while (query.MoveNext(out var vendUid, out var vend, out var vendXform))
         {
-            if (vendXform.MapID != xform.MapID || vend.Broken || IsFailed(needs, vendUid))
+            if (vendXform.MapID != xform.MapID || vend.Broken || IsFailed(needs, vendUid) || !_prison.Allows(uid, vendUid))
                 continue;
 
             if (station != null && _stations.GetOwningStation(vendUid, vendXform) != station)
@@ -247,7 +262,7 @@ public sealed partial class StationVisitorNeedsSystem : EntitySystem
         var found = false;
         foreach (var strap in _lookup.GetEntitiesInRange<StrapComponent>(xform.Coordinates, 8f))
         {
-            if (strap.Comp.BuckledEntities.Count > 0 || HasComp<VehicleComponent>(strap))
+            if (strap.Comp.BuckledEntities.Count > 0 || HasComp<VehicleComponent>(strap) || !_prison.Allows(uid, strap))
                 continue;
 
             if (IsFailed(needs, strap.Owner))
@@ -301,12 +316,21 @@ public sealed partial class StationVisitorNeedsSystem : EntitySystem
         var rate = erp ? 1.6f : 1.1f;
         if (TryComp<StationVisitorSocialComponent>(uid, out var social))
         {
-            if (StationVisitorPersonality.Has(social.Traits, StationVisitorTrait.Horny))
+            if (social.IsHorny)
                 rate *= 2f;
             else if (social.Character == StationVisitorCharacter.Shy)
                 rate *= 0.6f;
         }
 
+        // What happens around can only warm the visitor up. The rate holds until the next check, so it covers no more than what is left.
+        var room = NearbyArousalLimit - _arousal.GetArousal(arousal);
+        if (room <= 0f)
+        {
+            _arousal.RemovePassiveSource(uid, NearbyArousalSource, arousal);
+            return;
+        }
+
+        rate = Math.Min(rate, room);
         var before = arousal.PassiveSources.ContainsKey(NearbyArousalSource);
         _arousal.SetPassiveSource(uid, NearbyArousalSource, rate, arousal);
         if (!before)
@@ -371,6 +395,10 @@ public sealed partial class StationVisitorNeedsSystem : EntitySystem
         if (edible.UtensilRequired || _ingest.IsEmpty((item, edible)))
             return false;
 
+        // A spray bottle counts as a drink, but there is a medicine or a cleaner in it.
+        if (HasComp<SprayComponent>(item) || IsSeasoning(MetaData(item).EntityPrototype?.ID))
+            return false;
+
         if (TryComp<OpenableComponent>(item, out var openable) && !openable.Opened && !openable.OpenableByHand)
             return false;
 
@@ -386,9 +414,31 @@ public sealed partial class StationVisitorNeedsSystem : EntitySystem
         return false;
     }
 
+    /// <summary>
+    /// Something put into the visitor's hands to eat or drink at once.
+    /// </summary>
+    public bool Serve(EntityUid uid, EntityUid item)
+    {
+        if (!TryComp<StationVisitorNeedsComponent>(uid, out var needs) || needs.BoughtItem != null || !_ingest.CanIngest(uid, item))
+            return false;
+
+        needs.RefusedItems.Remove(item);
+        TakeMeal(needs, item);
+        return true;
+    }
+
+    /// <summary>
+    /// Sauces, salt, and pepper count as drinks as well, and nobody drinks those.
+    /// </summary>
+    private static bool IsSeasoning(string? prototype)
+    {
+        return prototype != null
+            && (prototype.Contains("Condiment", StringComparison.Ordinal) || prototype.StartsWith("FoodShaker", StringComparison.Ordinal));
+    }
+
     private bool MatchesPrototype(string prototype, bool wantDrink, bool wantFood, StationVisitorSocialComponent social)
     {
-        if (!_proto.TryIndex<EntityPrototype>(prototype, out var proto))
+        if (IsSeasoning(prototype) || !_proto.TryIndex<EntityPrototype>(prototype, out var proto))
             return false;
 
         if (!proto.Components.ContainsKey("Edible") || !proto.TryComp(out EdibleComponent? edible, _factory))

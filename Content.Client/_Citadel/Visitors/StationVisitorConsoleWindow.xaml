@@ -3,8 +3,8 @@
                       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                       x:Class="Content.Client._Citadel.Visitors.StationVisitorConsoleWindow"
                       Title="{Loc station-visitor-console-title}"
-                      MinSize="460 680"
-                      SetSize="500 780">
+                      MinSize="460 740"
+                      SetSize="500 840">
     <BoxContainer Orientation="Vertical" Margin="12" SeparationOverride="8">
         <Label Name="CurrentLabel" />
         <Label Name="TotalLabel" />
@@ -19,6 +19,8 @@
         <Button Name="BanButton" Text="{Loc station-visitor-console-ban}" />
         <Label Text="{Loc station-visitor-console-spawn}" />
         <OptionButton Name="SpawnButton" />
+        <Label Name="LookLabel" />
+        <OptionButton Name="LookButton" />
         <Label Name="LimitLabel" />
         <BoxContainer Orientation="Horizontal" SeparationOverride="6">
             <LineEdit Name="LimitEdit" SetWidth="70" PlaceHolder="0-99" />

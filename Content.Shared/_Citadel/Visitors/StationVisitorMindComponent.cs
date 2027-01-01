@@ -82,9 +82,6 @@ public sealed partial class StationVisitorMindComponent : Component
     public TimeSpan NextAmbient;
 
     [DataField]
-    public TimeSpan NextReading;
-
-    [DataField]
     public TimeSpan ActivityUntil;
 
     [DataField]

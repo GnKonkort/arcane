@@ -17,6 +17,7 @@ public sealed class StationVisitorConsoleSystem : EntitySystem
     [Dependency] private readonly SharedPopupSystem _popup = default!;
     [Dependency] private readonly StationSystem _stations = default!;
     [Dependency] private readonly StationVisitorSystem _visitors = default!;
+    [Dependency] private readonly VisitorPresetSystem _presets = default!;
 
     private float _refresh;
 
@@ -31,6 +32,7 @@ public sealed class StationVisitorConsoleSystem : EntitySystem
             subs.Event<StationVisitorConsoleToggleBanMessage>(OnToggleBan);
             subs.Event<StationVisitorConsoleSetSpawnMessage>(OnSetSpawn);
             subs.Event<StationVisitorConsoleSetLimitMessage>(OnSetLimit);
+            subs.Event<StationVisitorConsoleSetLookMessage>(OnSetLook);
         });
     }
 
@@ -99,6 +101,15 @@ public sealed class StationVisitorConsoleSystem : EntitySystem
         UpdateUi(ent);
     }
 
+    private void OnSetLook(Entity<StationVisitorConsoleComponent> ent, ref StationVisitorConsoleSetLookMessage args)
+    {
+        if (!TryGetStation(ent, out var station))
+            return;
+
+        _visitors.SetLookMode(station, args.Mode);
+        UpdateUi(ent);
+    }
+
     private void OnSetLimit(Entity<StationVisitorConsoleComponent> ent, ref StationVisitorConsoleSetLimitMessage args)
     {
         if (!TryGetStation(ent, out var station))
@@ -113,7 +124,8 @@ public sealed class StationVisitorConsoleSystem : EntitySystem
         if (!TryGetStation(uid, out var station))
         {
             _ui.SetUiState(uid, StationVisitorConsoleUiKey.Key, new StationVisitorConsoleBuiState(
-                0, 0, 0, 0, 250, 0, false, StationVisitorSpawnMode.Both, 0, 0, false, 0f, []));
+                0, 0, 0, 0, 250, 0, false, StationVisitorSpawnMode.Both, 0, 0, false, 0f, [], StationVisitorLookMode.Random, _presets.LookCount,
+            _presets.CostumeCount));
             return;
         }
 
@@ -135,7 +147,10 @@ public sealed class StationVisitorConsoleSystem : EntitySystem
             _visitors.MaxVisitors(station),
             record.Limit != null,
             record.ReviewCount == 0 ? 0f : (float) record.StarSum / record.ReviewCount,
-            record.Reviews));
+            record.Reviews,
+            record.LookMode,
+            _presets.LookCount,
+            _presets.CostumeCount));
     }
 
     private bool TryGetStation(EntityUid console, out EntityUid station)

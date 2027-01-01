@@ -1,7 +1,13 @@
+using Content.Server.Nutrition.Components;
 using Content.Shared._Citadel.Visitors;
 using Content.Shared.Buckle.Components;
+using Content.Goobstation.Maths.FixedPoint;
+using Content.Shared.Fluids.Components;
 using Content.Shared.Nutrition.Components;
+using Content.Shared.Nutrition.EntitySystems;
 using Content.Shared.VendingMachines;
+using Robust.Shared.Audio;
+using Robust.Shared.Random;
 
 namespace Content.Server._Citadel.Visitors;
 
@@ -10,6 +16,12 @@ public sealed partial class StationVisitorNeedsSystem
     private const float VendorReach = 2.8f;
     private const float FoodSight = 5f;
     private const float PickupReach = 1.8f;
+    private const float PantryRange = 12f;
+    private const float PantryReach = 30f;
+    private const float SinkReach = 2f;
+    private const float MostWater = 30f;
+    private const float TapChance = 0.5f;
+    private static readonly SoundSpecifier TapSound = new SoundPathSpecifier("/Audio/Effects/Fluids/watersplash.ogg");
 
     public bool WantsMeal(EntityUid uid)
     {
@@ -54,13 +66,24 @@ public sealed partial class StationVisitorNeedsSystem
             return true;
         }
 
-        if (needs.MealItem is { } seen && IsLoose(seen))
+        if (needs.MealItem is { } seen && _pantry.Exists(uid, new PantryItem(seen, needs.MealHolder)))
         {
-            _visitors.SetMoveTarget(uid, seen);
+            _visitors.SetMoveTarget(uid, needs.MealHolder ?? seen);
             return true;
         }
 
         needs.MealItem = null;
+        needs.MealHolder = null;
+        if (needs.Cup is { } cup && needs.Sink is { } sink && WantsDrink(uid))
+        {
+            if (_inventory.IsHolding(uid, cup))
+                _visitors.SetMoveTarget(uid, sink);
+            else if (_pantry.Exists(uid, new PantryItem(cup, needs.CupHolder)) && _pantry.Place(uid, new PantryItem(cup, needs.CupHolder)) is { } place)
+                _visitors.SetMoveTarget(uid, place);
+            return true;
+        }
+
+        ForgetCup(needs);
 
         // The need may have passed since the last bite. The step ends the drive then without counting it as a failure.
         if (!WantsMeal(uid))
@@ -95,12 +118,19 @@ public sealed partial class StationVisitorNeedsSystem
         if (!needed || _orders.HasOpen(uid))
             return false;
 
+        // Water from the tap costs nothing, but a bar is more fun.
+        if (drink && _random.Prob(TapChance) && TryFindTap(uid, needs))
+            return true;
+
+        if (!drink && TryFindStored(uid, needs, social))
+            return true;
+
         // Where orders are taken, food on a counter belongs to somebody. Without a monitor it is there for everyone.
         if (!_orders.HasMonitor(uid) && _beacons.FindTrip(uid, drink ? StationVisitorBeaconPurpose.Bar : StationVisitorBeaconPurpose.Cafeteria))
             return true;
 
         if (!TryPickVend(uid, needs, social, Transform(uid), out var machine))
-            return false;
+            return drink && TryFindTap(uid, needs);
 
         needs.Machine = machine;
         needs.Vended = false;
@@ -129,6 +159,24 @@ public sealed partial class StationVisitorNeedsSystem
 
         if (needs.MealItem == null && !WantsMeal(uid))
             return VisitorStep.Done;
+
+        if (needs.MealItem == null && needs.Cup is { } cup)
+            return TapStep(uid, needs, cup);
+
+        if (needs.MealItem is { } stored && needs.MealHolder is { } holder)
+        {
+            needs.MealItem = null;
+            needs.MealHolder = null;
+            if (_pantry.TryTake(uid, new PantryItem(stored, holder)))
+            {
+                _debug.LogAction(uid, "visitor-take-food", stored);
+                TakeMeal(needs, stored);
+                return VisitorStep.Running;
+            }
+
+            NoteFailed(uid, stored);
+            return VisitorStep.Done;
+        }
 
         if (needs.MealItem is { } seen)
         {
@@ -167,6 +215,117 @@ public sealed partial class StationVisitorNeedsSystem
         return VisitorStep.Done;
     }
 
+    /// <summary>
+    /// Food in crates, fridges, and plant bags around. Food on a counter counts only where nobody takes orders.
+    /// </summary>
+    private bool TryFindStored(EntityUid uid, StationVisitorNeedsComponent needs, StationVisitorSocialComponent social)
+    {
+        if (_paths.GetReach(uid, PantryReach) is not { } reach)
+            return false;
+
+        var counters = !_orders.HasMonitor(uid);
+        foreach (var food in _pantry.Look(uid, reach, PantryRange, item => !IsFailed(needs, item) && SuitsMeal(uid, item, needs, social), true))
+        {
+            if (food.Holder == null && !counters || food.Holder == uid)
+                continue;
+
+            needs.MealItem = food.Item;
+            needs.MealHolder = food.Holder;
+            _visitors.SetMoveTarget(uid, food.Holder ?? food.Item);
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Any clean vessel one can drink from, and a sink to fill it.
+    /// </summary>
+    private bool TryFindTap(EntityUid uid, StationVisitorNeedsComponent needs)
+    {
+        if (_paths.GetReach(uid, PantryReach) is not { } reach || _pantry.FindSink(uid, reach, PantryRange) is not { } sink || IsFailed(needs, sink))
+            return false;
+
+        var cups = _pantry.Look(uid, reach, PantryRange, item => !IsFailed(needs, item) && IsCup(item), true);
+        if (cups.Count == 0)
+            return false;
+
+        needs.Cup = cups[0].Item;
+        needs.CupHolder = cups[0].Holder;
+        needs.Sink = sink;
+        needs.SinkUntil = null;
+        if (_pantry.Place(uid, cups[0]) is { } place)
+            _visitors.SetMoveTarget(uid, place);
+        return true;
+    }
+
+    private bool IsCup(EntityUid item)
+    {
+        return TryComp<EdibleComponent>(item, out var edible)
+            && edible.Edible == IngestionSystem.Drink
+            && !edible.UtensilRequired
+            && !HasComp<SprayComponent>(item)
+            && !HasComp<BadFoodComponent>(item)
+            && !IsSeasoning(MetaData(item).EntityPrototype?.ID)
+            && !_openable.IsClosed(item)
+            && _solutions.TryGetRefillableSolution(item, out _, out var inside)
+            && inside.Volume <= 0
+            && inside.MaxVolume > 0;
+    }
+
+    private VisitorStep TapStep(EntityUid uid, StationVisitorNeedsComponent needs, EntityUid cup)
+    {
+        if (needs.Sink is not { } sink || TerminatingOrDeleted(sink) || TerminatingOrDeleted(cup))
+            return FailTap(uid, needs, cup);
+
+        if (!_inventory.IsHolding(uid, cup))
+            return _pantry.TryTake(uid, new PantryItem(cup, needs.CupHolder)) ? VisitorStep.Done : FailTap(uid, needs, cup);
+
+        if (!_transform.InRange(uid, sink, SinkReach))
+            return FailTap(uid, needs, sink);
+
+        if (needs.SinkUntil is not { } until)
+        {
+            needs.SinkUntil = _timing.CurTime + TimeSpan.FromSeconds(2);
+            _persona.Gesture(uid, "tap");
+            _audio.PlayPvs(TapSound, sink, AudioParams.Default.WithVolume(-4f));
+            return VisitorStep.Running;
+        }
+
+        if (_timing.CurTime < until)
+            return VisitorStep.Running;
+
+        if (!_solutions.TryGetDrainableSolution(sink, out var tank, out _)
+            || !_solutions.TryGetRefillableSolution(cup, out var target, out var inside)
+            || !_solutions.TryAddSolution(target.Value, _solutions.SplitSolution(tank.Value, FixedPoint2.Min(inside.AvailableVolume, FixedPoint2.New(MostWater)))))
+            return FailTap(uid, needs, sink);
+
+        _debug.LogAction(uid, "visitor-tap", cup);
+        ForgetCup(needs);
+
+        // The same glass may have been refused when it was empty.
+        needs.RefusedItems.Remove(cup);
+        TakeMeal(needs, cup);
+        return VisitorStep.Running;
+    }
+
+    private VisitorStep FailTap(EntityUid uid, StationVisitorNeedsComponent needs, EntityUid what)
+    {
+        NoteFailed(uid, what);
+        if (needs.Cup is { } cup && _inventory.IsHolding(uid, cup))
+            _inventory.TryPutDown(uid, cup);
+        ForgetCup(needs);
+        return VisitorStep.Done;
+    }
+
+    private static void ForgetCup(StationVisitorNeedsComponent needs)
+    {
+        needs.Cup = null;
+        needs.CupHolder = null;
+        needs.Sink = null;
+        needs.SinkUntil = null;
+    }
+
     private bool TryFindFood(EntityUid uid, StationVisitorNeedsComponent needs, StationVisitorSocialComponent social, out EntityUid food)
     {
         food = default;
@@ -175,7 +334,7 @@ public sealed partial class StationVisitorNeedsSystem
         foreach (var candidate in _lookup.GetEntitiesInRange<EdibleComponent>(xform.Coordinates, FoodSight, LookupFlags.Uncontained))
         {
             var item = candidate.Owner;
-            if (!IsLoose(item) || IsFailed(needs, item) || !SuitsMeal(uid, item, needs, social))
+            if (!IsLoose(item) || IsFailed(needs, item) || !_prison.Allows(uid, item) || !SuitsMeal(uid, item, needs, social))
                 continue;
 
             if (!xform.Coordinates.TryDistance(EntityManager, Transform(item).Coordinates, out var distance) || distance >= best)
@@ -272,7 +431,7 @@ public sealed partial class StationVisitorNeedsSystem
 
         if (needs.RestUntil == TimeSpan.Zero)
         {
-            if (!Exists(chair) || !_buckle.TryBuckle(uid, uid, chair, popup: false))
+            if (!Exists(chair) || !_visitors.TryTakeSeat(uid, chair))
                 return VisitorStep.Failed;
 
             needs.RestUntil = _timing.CurTime + TimeSpan.FromSeconds(_random.NextFloat(18f, 32f));
@@ -318,6 +477,10 @@ public sealed partial class StationVisitorNeedsSystem
         needs.WantedItem = null;
         needs.BoughtItem = null;
         needs.MealItem = null;
+        needs.MealHolder = null;
+        if (needs.Cup is { } cup && Exists(cup) && _inventory.IsHolding(uid, cup))
+            _inventory.TryPutDown(uid, cup);
+        ForgetCup(needs);
         needs.MealVolume = -1f;
         needs.Chair = null;
         needs.RestUntil = TimeSpan.Zero;
@@ -344,10 +507,10 @@ public sealed partial class StationVisitorNeedsSystem
 
         var wait = social.Character switch
         {
-            StationVisitorCharacter.Calm => 40f,
-            StationVisitorCharacter.Curious => 110f,
-            StationVisitorCharacter.Lively => 95f,
-            _ => 70f,
+            StationVisitorCharacter.Calm => 300f,
+            StationVisitorCharacter.Curious => 600f,
+            StationVisitorCharacter.Lively => 600f,
+            _ => 420f,
         };
         return needs.StandingSince != TimeSpan.Zero && _timing.CurTime - needs.StandingSince >= TimeSpan.FromSeconds(wait);
     }

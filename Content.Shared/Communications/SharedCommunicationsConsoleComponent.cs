@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 
+using Content.Shared._Citadel.Calls; // Citadel
 using Robust.Shared.Serialization;
 
 namespace Content.Shared.Communications
@@ -20,8 +21,9 @@ namespace Content.Shared.Communications
         public List<string>? AlertLevels;
         public string CurrentAlert;
         public float CurrentAlertDelay;
+        public readonly StationCallsState? Calls; // модифицированно Citadel
 
-        public CommunicationsConsoleInterfaceState(bool canAnnounce, bool canCall, List<string>? alertLevels, string currentAlert, float currentAlertDelay, TimeSpan? expectedCountdownEnd = null)
+        public CommunicationsConsoleInterfaceState(bool canAnnounce, bool canCall, List<string>? alertLevels, string currentAlert, float currentAlertDelay, TimeSpan? expectedCountdownEnd = null, StationCallsState? calls = null) // модифицированно Citadel
         {
             CanAnnounce = canAnnounce;
             CanCall = canCall;
@@ -30,6 +32,7 @@ namespace Content.Shared.Communications
             AlertLevels = alertLevels;
             CurrentAlert = currentAlert;
             CurrentAlertDelay = currentAlertDelay;
+            Calls = calls; // модифицированно Citadel
         }
     }
 
@@ -80,4 +83,4 @@ namespace Content.Shared.Communications
     {
         Key
     }
-}
+}

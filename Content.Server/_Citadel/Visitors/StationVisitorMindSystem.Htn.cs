@@ -67,6 +67,9 @@ public sealed partial class StationVisitorMindSystem
 
     public bool WantsDress(EntityUid uid)
     {
+        if (_lust.IsExposing(uid))
+            return false;
+
         if (TryComp<StationVisitorHygieneComponent>(uid, out var hygiene) && (hygiene.HeldClothes.Count > 0 || hygiene.InMachine.Count > 0))
             return false;
 

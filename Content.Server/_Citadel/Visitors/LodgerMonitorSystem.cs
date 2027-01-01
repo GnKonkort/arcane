@@ -1,7 +1,9 @@
+using System.Linq;
 using System.Numerics;
 using Content.Server._Citadel.NPC;
 using Content.Shared._Arcane.ERP;
 using Content.Shared._Citadel.Visitors;
+using Content.Shared._Orion.Bed.Components;
 using Content.Shared.Buckle;
 using Content.Shared.Buckle.Components;
 using Content.Shared.Damage.Components;
@@ -66,6 +68,8 @@ public sealed partial class LodgerMonitorSystem : EntitySystem
     [Dependency] private readonly EntityLookupSystem _lookup = default!;
     [Dependency] private readonly SharedContainerSystem _containers = default!;
     [Dependency] private readonly ExamineSystemShared _examine = default!;
+    [Dependency] private readonly PrisonMonitorSystem _prisons = default!;
+    [Dependency] private readonly StationVisitorPrisonSystem _prison = default!;
 
     private readonly Dictionary<EntityUid, EntityUid> _pendingBeacon = new();
     private readonly Dictionary<EntityUid, GuestVisit> _guests = new();
@@ -109,6 +113,13 @@ public sealed partial class LodgerMonitorSystem : EntitySystem
     {
         if (args.Handled || !_tools.HasQuality(args.Used, SharedToolSystem.PulseQuality))
             return;
+
+        if (ent.Comp.Purpose is StationVisitorBeaconPurpose.Cell or StationVisitorBeaconPurpose.PermaBrig)
+        {
+            _prisons.PickBeacon(args.User, ent);
+            args.Handled = true;
+            return;
+        }
 
         if (ent.Comp.Purpose != StationVisitorBeaconPurpose.Dorm)
         {
@@ -265,7 +276,7 @@ public sealed partial class LodgerMonitorSystem : EntitySystem
             }
         }
 
-        beds = CountBeds(gridUid, grid, seen);
+        beds = CountBeds(gridUid, seen);
         if (tiles < MinTiles)
             return LodgerRoomState.TooSmall;
         if (beds <= 0)
@@ -305,9 +316,17 @@ public sealed partial class LodgerMonitorSystem : EntitySystem
         return _tags.HasTag(uid, "Window");
     }
 
-    private int CountBeds(EntityUid gridUid, MapGridComponent grid, HashSet<Vector2i> room)
+    /// <summary>
+    /// How many people can sleep here. A double bed is for two.
+    /// </summary>
+    public int CountBeds(EntityUid gridUid, HashSet<Vector2i> room)
     {
-        return BedsOnTiles(gridUid, room).Count;
+        return BedsOnTiles(gridUid, room).Sum(PlacesIn);
+    }
+
+    private int PlacesIn(EntityUid bed)
+    {
+        return HasComp<DoubleBedComponent>(bed) ? 2 : 1;
     }
 
     private List<EntityUid> BedsOnTiles(EntityUid gridUid, HashSet<Vector2i> room)
@@ -355,7 +374,7 @@ public sealed partial class LodgerMonitorSystem : EntitySystem
             var visitors = EntityQueryEnumerator<StationVisitorComponent, TransformComponent>();
             while (visitors.MoveNext(out var visitorUid, out var visitor, out var visitorXform) && free > 0)
             {
-                if (HasComp<LodgerComponent>(visitorUid) || _guests.ContainsKey(visitorUid) || !_drives.IsFree(visitorUid))
+                if (HasComp<LodgerComponent>(visitorUid) || _guests.ContainsKey(visitorUid) || _prison.IsDetained(visitorUid) || !_drives.IsFree(visitorUid))
                     continue;
                 if (visitorXform.MapID != roomXform.MapID)
                     continue;
@@ -451,7 +470,7 @@ public sealed partial class LodgerMonitorSystem : EntitySystem
         return true;
     }
 
-    private bool HasFurniture(EntityUid gridUid, MapGridComponent grid, Vector2i tile)
+    public bool HasFurniture(EntityUid gridUid, MapGridComponent grid, Vector2i tile)
     {
         var anchored = _maps.GetAnchoredEntitiesEnumerator(gridUid, grid, tile);
         while (anchored.MoveNext(out var uid))
@@ -542,7 +561,7 @@ public sealed partial class LodgerMonitorSystem : EntitySystem
             var visitors = EntityQueryEnumerator<StationVisitorComponent, TransformComponent>();
             while (visitors.MoveNext(out var visitorUid, out var visitor, out var visitorXform))
             {
-                if (visitorUid == host || HasComp<LodgerComponent>(visitorUid) || _guests.ContainsKey(visitorUid))
+                if (visitorUid == host || HasComp<LodgerComponent>(visitorUid) || _guests.ContainsKey(visitorUid) || _prison.IsDetained(visitorUid))
                     continue;
                 if (_timing.CurTime < visitor.NextVisit || !_drives.IsFree(visitorUid))
                     continue;
@@ -575,7 +594,7 @@ public sealed partial class LodgerMonitorSystem : EntitySystem
         var visitors = EntityQueryEnumerator<StationVisitorComponent, TransformComponent>();
         while (visitors.MoveNext(out var other, out _, out _))
         {
-            if (other == lodger || _guests.ContainsKey(other) || !_drives.IsFree(other))
+            if (other == lodger || _guests.ContainsKey(other) || _prison.IsDetained(other) || !_drives.IsFree(other))
                 continue;
             if (_stations.GetOwningStation(other) != _stations.GetOwningStation(lodger))
                 continue;
@@ -658,7 +677,7 @@ public sealed partial class LodgerMonitorSystem : EntitySystem
         {
             if (!TryComp<StrapComponent>(strap, out var seat) || seat.BuckledEntities.Count > 0 || IsBed(strap))
                 continue;
-            if (!_buckle.TryBuckle(uid, uid, strap, popup: false))
+            if (!_visitors.TryTakeSeat(uid, strap))
                 continue;
 
             visitor.SitUntil = _timing.CurTime + TimeSpan.FromSeconds(30);
@@ -707,7 +726,7 @@ public sealed partial class LodgerMonitorSystem : EntitySystem
             TileCount = ent.Comp.TileCount,
             BedCount = ent.Comp.BedCount,
             Status = StatusText(ent.Owner, ent.Comp),
-            Beacon = BeaconText(ent.Comp),
+            Beacon = BeaconText(ent.Comp.Beacon),
             Comfort = Comfort(ent),
             Lacks = LacksText(ent),
             Rent = _rent.GetValueOrDefault(ent.Owner),
@@ -755,9 +774,9 @@ public sealed partial class LodgerMonitorSystem : EntitySystem
         };
     }
 
-    private string BeaconText(LodgerMonitorComponent monitor)
+    public string BeaconText(EntityUid? linked)
     {
-        if (monitor.Beacon is not { } beacon || !Exists(beacon))
+        if (linked is not { } beacon || !Exists(beacon))
             return Loc.GetString("lodger-monitor-beacon-none");
 
         var name = MetaData(beacon).EntityName;
@@ -775,12 +794,14 @@ public sealed partial class LodgerMonitorSystem : EntitySystem
             StationVisitorBeaconPurpose.Medical => Loc.GetString("station-visitor-beacon-purpose-medical"),
             StationVisitorBeaconPurpose.Service => Loc.GetString("station-visitor-beacon-purpose-service"),
             StationVisitorBeaconPurpose.Corridor => Loc.GetString("station-visitor-beacon-purpose-corridor"),
+            StationVisitorBeaconPurpose.Cell => Loc.GetString("station-visitor-beacon-purpose-cell"),
+            StationVisitorBeaconPurpose.PermaBrig => Loc.GetString("station-visitor-beacon-purpose-perma"),
             _ => Loc.GetString("station-visitor-beacon-purpose-none"),
         };
         return Loc.GetString("lodger-monitor-beacon-linked", ("name", name), ("purpose", purposeText));
     }
 
-    private string HealthText(EntityUid uid)
+    public string HealthText(EntityUid uid)
     {
         if (TryComp<MobStateComponent>(uid, out var state) && state.CurrentState != MobState.Alive)
             return Loc.GetString("lodger-monitor-health-bad");
@@ -789,20 +810,21 @@ public sealed partial class LodgerMonitorSystem : EntitySystem
         return Loc.GetString("lodger-monitor-health-ok");
     }
 
-    private string LustText(EntityUid uid)
+    public string LustText(EntityUid uid)
     {
         if (!TryComp<ArousalComponent>(uid, out var arousal))
             return Loc.GetString("lodger-monitor-lust", ("value", 0));
         return Loc.GetString("lodger-monitor-lust", ("value", (int) _arousal.GetArousal(arousal)));
     }
 
-    private string HungerText(EntityUid uid)
+    public string HungerText(EntityUid uid)
     {
-        if (!TryComp<HungerComponent>(uid, out var hunger))
-            return Loc.GetString("lodger-monitor-hunger-ok");
-        var threshold = _hunger.GetHungerThreshold(hunger);
-        return threshold is HungerThreshold.Peckish or HungerThreshold.Starving or HungerThreshold.Dead
-            ? Loc.GetString("lodger-monitor-hunger-low")
-            : Loc.GetString("lodger-monitor-hunger-ok");
+        return Loc.GetString(IsHungry(uid) ? "lodger-monitor-hunger-low" : "lodger-monitor-hunger-ok");
+    }
+
+    public bool IsHungry(EntityUid uid)
+    {
+        return TryComp<HungerComponent>(uid, out var hunger)
+            && _hunger.GetHungerThreshold(hunger) is HungerThreshold.Peckish or HungerThreshold.Starving or HungerThreshold.Dead;
     }
 }

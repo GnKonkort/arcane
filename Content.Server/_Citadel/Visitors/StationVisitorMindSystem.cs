@@ -81,6 +81,7 @@ public sealed partial class StationVisitorMindSystem : EntitySystem
     [Dependency] private readonly InventorySystem _inventory = default!;
     [Dependency] private readonly NpcInventorySystem _npcInventory = default!;
     [Dependency] private readonly SharedIdCardSystem _idCard = default!;
+    [Dependency] private readonly StationVisitorLustSystem _lust = default!;
     [Dependency] private readonly StationVisitorSystem _visitors = default!;
     [Dependency] private readonly StationVisitorBeaconSystem _beacons = default!;
     [Dependency] private readonly StationVisitorSocialSystem _social = default!;
@@ -591,7 +592,7 @@ public sealed partial class StationVisitorMindSystem : EntitySystem
             if (strap.Comp.BuckledEntities.Count > 0 || HasComp<VehicleComponent>(strap))
                 continue;
 
-            if (_buckle.TryBuckle(uid, uid, strap, popup: false))
+            if (_visitors.TryTakeSeat(uid, strap))
             {
                 visitor.SitUntil = _timing.CurTime + TimeSpan.FromSeconds(20);
                 return;

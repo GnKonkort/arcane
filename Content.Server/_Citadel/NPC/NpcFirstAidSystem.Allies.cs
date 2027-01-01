@@ -87,12 +87,37 @@ public sealed partial class NpcFirstAidSystem
                (!urgent || aid.FoundUrgent || medic && !attacking);
     }
 
+    /// <summary>
+    /// True when this NPC has something to do for the patient, wherever the patient is.
+    /// </summary>
+    public bool CanHelp(EntityUid npc, EntityUid patient)
+    {
+        return CanUseHands(npc) && !TerminatingOrDeleted(patient) && GetStep(npc, patient, null, out _) != AidStep.None;
+    }
+
+    public bool IsAiding(EntityUid npc)
+    {
+        return TryComp<NpcFirstAidComponent>(npc, out var aid) && aid.Job != null;
+    }
+
+    /// <summary>
+    /// A short pause after an interrupted treatment.
+    /// </summary>
+    public bool IsResting(EntityUid npc)
+    {
+        return TryComp<NpcFirstAidComponent>(npc, out var aid) && _timing.CurTime < aid.NextTreatment;
+    }
+
     public void StartAid(EntityUid npc)
     {
         var aid = EnsureComp<NpcFirstAidComponent>(npc);
-        if (aid.FoundPatient is not { } patient)
-            return;
+        if (aid.FoundPatient is { } patient)
+            StartAid(npc, patient);
+    }
 
+    public void StartAid(EntityUid npc, EntityUid patient)
+    {
+        var aid = EnsureComp<NpcFirstAidComponent>(npc);
         aid.FoundPatient = null;
         aid.Job = new NpcAidJob { Patient = patient, ArriveBy = _timing.CurTime + ArriveTime };
         _debug.LogAction(npc, "aid-begin", patient, $"hurt={GetHurt(patient):0.00}");

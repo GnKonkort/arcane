@@ -195,7 +195,7 @@ public sealed partial class StationVisitorOrderSystem
     {
         return !TerminatingOrDeleted(seat)
             && _transform.InRange(uid, seat, SeatReach)
-            && _buckle.TryBuckle(uid, uid, seat, popup: false);
+            && _visitors.TryTakeSeat(uid, seat);
     }
 
     private bool TryFindSeat(EntityUid uid, StationVisitorOrdersComponent orders, EntityCoordinates place, out EntityUid seat)

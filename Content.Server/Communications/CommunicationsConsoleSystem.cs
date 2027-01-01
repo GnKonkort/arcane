@@ -10,7 +10,9 @@ using Content.Server.RoundEnd;
 using Content.Server.Screens.Components;
 using Content.Server.Shuttles.Systems;
 using Content.Server.Station.Systems;
+using Content.Server._Citadel.Calls;
 using Content.Shared._Arcane.TTS;
+using Content.Shared._Citadel.Calls;
 using Content.Shared.Access.Components;
 using Content.Shared.Access.Systems;
 using Content.Shared.CCVar;
@@ -43,6 +45,8 @@ namespace Content.Server.Communications
         [Dependency] private readonly IConfigurationManager _cfg = default!;
         [Dependency] private readonly IAdminLogManager _adminLogger = default!;
 
+        [Dependency] private readonly StationCallSystem _calls = default!; // модифицированно Citadel
+
         private const float UIUpdateInterval = 5.0f;
 
         public override void Initialize()
@@ -59,6 +63,8 @@ namespace Content.Server.Communications
             SubscribeLocalEvent<CommunicationsConsoleComponent, CommunicationsConsoleBroadcastMessage>(OnBroadcastMessage);
             SubscribeLocalEvent<CommunicationsConsoleComponent, CommunicationsConsoleCallEmergencyShuttleMessage>(OnCallShuttleMessage);
             SubscribeLocalEvent<CommunicationsConsoleComponent, CommunicationsConsoleRecallEmergencyShuttleMessage>(OnRecallShuttleMessage);
+
+            SubscribeLocalEvent<CommunicationsConsoleComponent, StationCallMessage>(OnCallTeam); // модифицированно Citadel
 
             // On console init, set cooldown
             SubscribeLocalEvent<CommunicationsConsoleComponent, MapInitEvent>(OnCommunicationsConsoleMapInit);
@@ -186,8 +192,25 @@ namespace Content.Server.Communications
                 levels,
                 currentLevel,
                 currentDelay,
-                _roundEndSystem.ExpectedCountdownEnd
+                _roundEndSystem.ExpectedCountdownEnd,
+                comp.Global || stationUid == null ? null : _calls.GetState(stationUid.Value) // модифицированно Citadel
             ));
+        }
+
+        // модифицированно Citadel
+        private void OnCallTeam(EntityUid uid, CommunicationsConsoleComponent comp, StationCallMessage message)
+        {
+            if (message.Actor is not { Valid: true } mob || comp.Global || _stationSystem.GetOwningStation(uid) is not { } station)
+                return;
+
+            if (!CanUse(mob, uid))
+            {
+                _popupSystem.PopupEntity(Loc.GetString("comms-console-permission-denied"), uid, mob);
+                return;
+            }
+
+            _popupSystem.PopupEntity(_calls.Call(station, uid, mob, message.Call, message.Account), uid, mob, PopupType.Medium);
+            UpdateCommsConsoleInterface();
         }
 
         private static bool CanAnnounce(CommunicationsConsoleComponent comp)

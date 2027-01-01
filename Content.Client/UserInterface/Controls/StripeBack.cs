@@ -102,6 +102,11 @@ namespace Content.Client.UserInterface.Controls
 
             var padSize = HasMargins ? PadSize : 0;
 
+            // модифицированно Citadel: a control squeezed to nothing has no room for its edges, and a box turned inside out crashes the client.
+            var edges = (HasTopEdge ? 1 : 0) + (HasBottomEdge ? 1 : 0);
+            if (PixelHeight < edges * (padSize + EdgeSize) * UIScale)
+                return;
+
             if (HasTopEdge)
             {
                 centerBox += (0, (padSize + EdgeSize) * UIScale, 0, 0);

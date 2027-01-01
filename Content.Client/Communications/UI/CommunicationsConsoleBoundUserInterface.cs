@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+using Content.Shared._Citadel.Calls;
 using Content.Shared.CCVar;
 using Content.Shared.Chat;
 using Content.Shared.Communications;
@@ -28,6 +29,7 @@ namespace Content.Client.Communications.UI
             _menu.OnBroadcast += BroadcastButtonPressed;
             _menu.OnAlertLevel += AlertLevelSelected;
             _menu.OnEmergencyLevel += EmergencyShuttleButtonPressed;
+            _menu.Calls.OnCall += (call, account) => SendMessage(new StationCallMessage(call, account)); // модифицированно Citadel
         }
 
         public void AlertLevelSelected(string level)
@@ -87,6 +89,7 @@ namespace Content.Client.Communications.UI
                 _menu.CountdownEnd = commsState.ExpectedCountdownEnd;
 
                 _menu.UpdateCountdown();
+                _menu.UpdateCalls(commsState.Calls); // модифицированно Citadel
                 _menu.UpdateAlertLevels(commsState.AlertLevels, _menu.CurrentLevel);
                 _menu.AlertLevelButton.Disabled = !_menu.AlertLevelSelectable;
                 _menu.EmergencyShuttleButton.Disabled = !_menu.CanCall;
@@ -95,4 +98,4 @@ namespace Content.Client.Communications.UI
             }
         }
     }
-}
+}

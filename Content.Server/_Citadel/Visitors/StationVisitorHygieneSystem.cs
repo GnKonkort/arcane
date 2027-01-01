@@ -37,6 +37,7 @@ public sealed class StationVisitorHygieneSystem : EntitySystem
     private const float BeaconArriveRange = 1.2f;
     private const float ShowerSearchRange = 6f;
 
+    [Dependency] private readonly StationVisitorPrisonSystem _prison = default!;
     [Dependency] private readonly IGameTiming _timing = default!;
     [Dependency] private readonly IRobustRandom _random = default!;
     [Dependency] private readonly InventorySystem _inventory = default!;
@@ -634,7 +635,7 @@ public sealed class StationVisitorHygieneSystem : EntitySystem
         var beacons = EntityQueryEnumerator<StationVisitorBeaconComponent, TransformComponent>();
         while (beacons.MoveNext(out var beacon, out _, out var xform))
         {
-            if (xform.MapID != map || !_beacons.Serves(beacon, StationVisitorBeaconPurpose.Shower))
+            if (xform.MapID != map || !_prison.Allows(uid, beacon) || !_beacons.Serves(beacon, StationVisitorBeaconPurpose.Shower))
                 continue;
 
             if (AnyShowerNear(beacon))
@@ -653,7 +654,7 @@ public sealed class StationVisitorHygieneSystem : EntitySystem
         var seen = 0;
         while (beacons.MoveNext(out var candidate, out var beaconComp, out var xform))
         {
-            if (xform.MapID != map)
+            if (xform.MapID != map || !_prison.Allows(uid, candidate))
                 continue;
 
             seen++;
@@ -769,7 +770,7 @@ public sealed class StationVisitorHygieneSystem : EntitySystem
         var query = EntityQueryEnumerator<WashingMachineComponent, TransformComponent>();
         while (query.MoveNext(out var candidate, out var washer, out var xform))
         {
-            if (xform.MapID != map || washer.WashingMachineState == WashingMachineState.Broken || !_power.IsPowered(candidate))
+            if (xform.MapID != map || !_prison.Allows(uid, candidate) || washer.WashingMachineState == WashingMachineState.Broken || !_power.IsPowered(candidate))
                 continue;
 
             if (washer.WashingMachineState != WashingMachineState.Idle)
@@ -794,7 +795,7 @@ public sealed class StationVisitorHygieneSystem : EntitySystem
         var best = SoapRange;
         foreach (var ent in _lookup.GetEntitiesInRange(Transform(uid).Coordinates, SoapRange))
         {
-            if (!_tags.HasTag(ent, "Soap") || _containers.IsEntityInContainer(ent))
+            if (!_tags.HasTag(ent, "Soap") || _containers.IsEntityInContainer(ent) || !_prison.Allows(uid, ent))
                 continue;
 
             if (!Transform(uid).Coordinates.TryDistance(EntityManager, Transform(ent).Coordinates, out var distance) || distance >= best)

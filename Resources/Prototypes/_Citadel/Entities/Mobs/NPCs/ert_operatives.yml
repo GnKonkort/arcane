@@ -1,0 +1,187 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Hired ERT fighters. These are NPCs only. They roam the station as one squad, and a player is an enemy only when
+# NpcPeacekeeperSystem says so.
+
+- type: entity
+  abstract: true
+  parent: MobSyndicateFootsoldier
+  id: MobErtNpcBase
+  components:
+  - type: RandomHumanoidAppearance
+    randomizeName: false
+  - type: NpcFactionMember
+    factions:
+    - NanoTrasen
+  - type: SelectiveHostility
+
+- type: entity
+  name: ERT leader
+  parent: MobErtNpcBase
+  id: MobErtNpcLeader
+  components:
+  - type: Loadout
+    prototypes: [ErtNpcLeaderGear]
+  - type: RandomMetadata
+    nameSegments:
+    - NamesMilitaryLast
+    nameFormat: name-format-ert-npc-leader
+
+- type: entity
+  name: ERT rifleman
+  parent: MobErtNpcBase
+  id: MobErtNpcRifleman
+  components:
+  - type: Loadout
+    prototypes: [ErtNpcRiflemanGear]
+  - type: RandomMetadata
+    nameSegments:
+    - NamesMilitaryLast
+    nameFormat: name-format-ert-npc-rifleman
+
+- type: entity
+  name: ERT vanguard
+  parent: MobErtNpcBase
+  id: MobErtNpcVanguard
+  components:
+  - type: Loadout
+    prototypes: [ErtNpcVanguardGear]
+  - type: RandomMetadata
+    nameSegments:
+    - NamesMilitaryLast
+    nameFormat: name-format-ert-npc-vanguard
+
+- type: entity
+  name: ERT medic
+  parent: MobErtNpcBase
+  id: MobErtNpcMedic
+  components:
+  - type: Loadout
+    prototypes: [ErtNpcMedicGear]
+  - type: RandomMetadata
+    nameSegments:
+    - NamesMilitaryLast
+    nameFormat: name-format-ert-npc-medic
+  - type: NpcMedic
+
+# The mech itself opens the doors, so the codes are on it and not on the pilot.
+- type: entity
+  parent: MechMarauderBattery
+  id: MechMarauderNpc
+  suffix: NPC
+  components:
+  - type: NpcMech
+    pilotPrototype: MobErtNpcRifleman
+    kits:
+    - equipment:
+      - WeaponMechChainSword
+      - WeaponMechCombatUltraRifle
+      - WeaponMechCombatShotgun
+    - equipment:
+      - WeaponMechChainSword
+      - WeaponMechCombatSolarisLaser
+      - WeaponMechCombatPulseRifle
+  - type: CombatMode
+  - type: NpcFactionMember
+    factions:
+    - NanoTrasen
+  - type: SelectiveHostility
+  - type: NpcSquadMember
+  - type: Access
+    groups:
+    - AllAccess
+  # Otherwise the squad walks away from it.
+  - type: MovementSpeedModifier
+    baseWalkSpeed: 2
+    baseSprintSpeed: 2.8
+  - type: HTN
+    rootTask:
+      task: NpcMechCompound
+
+- type: startingGear
+  id: ErtNpcGearBase
+  equipment:
+    mask: ClothingMaskGasERT
+    eyes: ClothingEyesGlassesSecurity
+    jumpsuit: ClothingUniformJumpsuitERTSecurity
+    shoes: ClothingShoesBootsMagEmergencyResponseTeam
+    gloves: ClothingHandsGlovesCombat
+    back: ClothingBackpackERTSecurity
+    belt: ClothingBeltMilitaryWebbingERT
+    outerClothing: ClothingOuterHardsuitERTSecurity
+    head: ClothingHeadHelmetHardsuitERTSecurity
+    ears: ClothingHeadsetAltCentCom
+    id: ERTSecurityPDA
+
+- type: startingGear
+  id: ErtNpcLeaderGear
+  parent: ErtNpcGearBase
+  equipment:
+    eyes: ClothingEyesHudMedSec
+    jumpsuit: ClothingUniformJumpsuitERTLeader
+    back: ClothingBackpackERTLeader
+    outerClothing: ClothingOuterHardsuitERTLeader
+    head: ClothingHeadHelmetHardsuitERTLeader
+    id: ERTLeaderPDA
+  inhand:
+  - WeaponRifleLecter
+  storage:
+    back:
+    - MagazineRifle
+    - MagazineRifle
+    - MagazineRifle
+    - MagazineRifle
+    - EmergencyMedipen
+    - MedicatedSuture
+
+- type: startingGear
+  id: ErtNpcRiflemanGear
+  parent: ErtNpcGearBase
+  inhand:
+  - WeaponRifleLecter
+  storage:
+    back:
+    - MagazineRifle
+    - MagazineRifle
+    - MagazineRifle
+    - MagazineRifle
+    - EmergencyMedipen
+    - MedicatedSuture
+
+- type: startingGear
+  id: ErtNpcVanguardGear
+  parent: ErtNpcGearBase
+  inhand:
+  - WeaponSubMachineGunWt550
+  storage:
+    back:
+    - MagazinePistolSubMachineGunTopMounted
+    - MagazinePistolSubMachineGunTopMounted
+    - MagazinePistolSubMachineGunTopMounted
+    - MagazinePistolSubMachineGunTopMounted
+    - EmergencyMedipen
+    - MedicatedSuture
+
+- type: startingGear
+  id: ErtNpcMedicGear
+  parent: ErtNpcGearBase
+  equipment:
+    eyes: ClothingEyesGlassesMedSec
+    jumpsuit: ClothingUniformJumpsuitERTMedic
+    gloves: ClothingHandsGlovesNitrile
+    back: ClothingBackpackERTMedical
+    outerClothing: ClothingOuterHardsuitERTMedical
+    head: ClothingHeadHelmetHardsuitERTMedical
+    id: ERTMedicPDA
+  inhand:
+  - WeaponPistolMk58
+  storage:
+    back:
+    - DefibrillatorCompact
+    - MedkitAdvancedFilled
+    - MedicatedSuture
+    - Gauze
+    - Bloodpack
+    - EmergencyMedipen
+    - EmergencyMedipen
+    - MagazinePistol
+    - MagazinePistol

@@ -1,0 +1,103 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Teams that the station hires on the communications console.
+
+- type: stationCall
+  id: PizzaDelivery
+  order: 1
+  name: station-call-pizza
+  description: station-call-pizza-desc
+  price: 2500
+  duration: 600
+  work:
+    role: Pizza
+    title: station-call-pizza-title
+    gear: CallPizzaGear
+    gearFemale: CallPizzaGearFemale
+
+- type: stationCall
+  id: SantaClaus
+  order: 2
+  name: station-call-santa
+  description: station-call-santa-desc
+  price: 10000
+  duration: 600
+  work:
+    role: Santa
+    title: station-call-santa-title
+    name: station-call-santa-name
+    gear: CallSantaGear
+
+- type: stationCall
+  id: ErtJanitors
+  order: 3
+  name: station-call-janitors
+  description: station-call-janitors-desc
+  price: 15000
+  duration: 600
+  work:
+    role: Janitor
+    count: 4
+    title: station-call-janitors-title
+    gear: CallErtJanitorGear
+
+- type: stationCall
+  id: Paramedics
+  order: 4
+  name: station-call-paramedics
+  description: station-call-paramedics-desc
+  price: 15000
+  duration: 900
+  work:
+    role: Paramedic
+    count: 2
+    title: station-call-paramedics-title
+    gear: CallParamedicGear
+    gearFemale: CallParamedicGearFemale
+    fullAccess: true
+
+- type: stationCall
+  id: EliteMaids
+  order: 5
+  name: station-call-maids
+  description: station-call-maids-desc
+  price: 20000
+  duration: 600
+  work:
+    role: Maid
+    count: 3
+    onlyWomen: true
+    title: station-call-maids-title
+    gear: CallMaidGear
+    fullAccess: true
+
+- type: stationCall
+  id: ErtPeacekeepers
+  order: 6
+  name: station-call-peacekeepers
+  description: station-call-peacekeepers-desc
+  price: 25000
+  duration: 900
+  squad:
+  - MobErtNpcLeader
+  - MobErtNpcRifleman
+  - MobErtNpcVanguard
+  - MobErtNpcVanguard
+  - MobErtNpcMedic
+
+- type: stationCall
+  id: ErtHeavyPeacekeepers
+  order: 7
+  name: station-call-heavy
+  description: station-call-heavy-desc
+  price: 50000
+  duration: 900
+  squad:
+  - MobErtNpcLeader
+  - MobErtNpcRifleman
+  - MobErtNpcRifleman
+  - MobErtNpcRifleman
+  - MobErtNpcVanguard
+  - MobErtNpcVanguard
+  - MobErtNpcMedic
+  - MobErtNpcMedic
+  - MechMarauderNpc

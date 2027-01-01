@@ -20,4 +20,6 @@ public enum StationVisitorBeaconPurpose : byte
     Corridor,
     Shower,
     CargoDesk,
+    Cell,
+    PermaBrig,
 }

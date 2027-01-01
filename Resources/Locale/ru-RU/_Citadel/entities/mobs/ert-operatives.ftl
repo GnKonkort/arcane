@@ -1,0 +1,11 @@
+ent-MobErtNpcLeader = лидер ОБР
+    .desc = { ent-MobSyndicateFootsoldier.desc }
+ent-MobErtNpcRifleman = стрелок ОБР
+    .desc = { ent-MobSyndicateFootsoldier.desc }
+ent-MobErtNpcVanguard = штурмовик ОБР
+    .desc = { ent-MobSyndicateFootsoldier.desc }
+ent-MobErtNpcMedic = медик ОБР
+    .desc = { ent-MobSyndicateFootsoldier.desc }
+ent-MechMarauderNpc = { ent-MechMarauder }
+    .desc = { ent-MechMarauder.desc }
+    .suffix = НПС

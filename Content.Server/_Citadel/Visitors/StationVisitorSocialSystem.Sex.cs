@@ -70,7 +70,7 @@ public sealed partial class StationVisitorSocialSystem
         if (IsHeld(uid) || IsHeld(partner))
             return false;
 
-        var chance = social.Horny || partnerSocial.Horny ? 0.75f : 0.45f;
+        var chance = social.IsHorny || partnerSocial.IsHorny ? 0.75f : 0.45f;
         if (!_random.Prob(chance))
             return false;
 
@@ -96,7 +96,7 @@ public sealed partial class StationVisitorSocialSystem
         if (!TryComp<StationVisitorSocialComponent>(visitor, out var social) || social.Hostile || social.Busy)
             return false;
 
-        return social.Horny || GetReputation(social, player) > StationVisitorReputation.AcceptErp;
+        return social.IsHorny || GetReputation(social, player) > StationVisitorReputation.AcceptErp;
     }
 
     /// <summary>
@@ -135,8 +135,33 @@ public sealed partial class StationVisitorSocialSystem
         PrepareWalker(uid, visitor, social, partner, deadline);
         PrepareWalker(partner, other, partnerSocial, uid, deadline);
 
+        // Under an aphrodisiac any place will do, with any number of people around.
+        if (social.Aphrodisiac && partnerSocial.Aphrodisiac)
+        {
+            var here = Transform(partner).Coordinates;
+            BeginWalk(social, here);
+            BeginWalk(partnerSocial, here);
+            return;
+        }
+
         var search = new SpotSearch();
         FindSexSpot(uid, search);
+    }
+
+    /// <summary>
+    /// Two visitors who both want relief. They go to a quiet place, unless an aphrodisiac has made them shameless.
+    /// </summary>
+    public bool TryBeginRelief(EntityUid uid, EntityUid partner)
+    {
+        if (!TryComp<StationVisitorComponent>(uid, out var visitor)
+            || !TryComp<StationVisitorSocialComponent>(uid, out var social)
+            || !TryComp<StationVisitorSocialComponent>(partner, out var partnerSocial)
+            || IsOccupied(uid)
+            || IsOccupied(partner))
+            return false;
+
+        BeginSex(uid, visitor, social, partner, partnerSocial, "invite");
+        return social.SexPhase != StationVisitorSexPhase.None;
     }
 
     private void FindSexSpot(EntityUid uid, SpotSearch search)
@@ -228,7 +253,7 @@ public sealed partial class StationVisitorSocialSystem
                 {
                     if (_interaction.InRangeUnobstructed(uid, partner, 1.8f))
                     {
-                        if (_personality.IsPrivate(uid, _transform.ToMapCoordinates(xform.Coordinates), partner))
+                        if (social.Aphrodisiac && partnerSocial.Aphrodisiac || _personality.IsPrivate(uid, _transform.ToMapCoordinates(xform.Coordinates), partner))
                         {
                             StartTogether(uid, social, partner, partnerSocial);
                             return;
@@ -277,7 +302,7 @@ public sealed partial class StationVisitorSocialSystem
 
                 social.NextLine = _timing.CurTime + TimeSpan.FromSeconds(4);
                 _rotate.TryFaceCoordinates(uid, _transform.GetWorldPosition(partner));
-                TrySexAction(uid, partner);
+                TrySexAction(uid, social, partner);
                 return;
         }
     }
@@ -306,8 +331,6 @@ public sealed partial class StationVisitorSocialSystem
 
         social.NextLine = _timing.CurTime + TimeSpan.FromSeconds(2);
         partnerSocial.NextLine = _timing.CurTime + TimeSpan.FromSeconds(4);
-        PrepareClothes(uid, social);
-        PrepareClothes(partner, partnerSocial);
     }
 
     private void AbortSex(EntityUid uid, StationVisitorSocialComponent social)
@@ -487,7 +510,7 @@ public sealed partial class StationVisitorSocialSystem
         return false;
     }
 
-    private bool TryOpenTile(EntityCoordinates coords, out EntityCoordinates tile)
+    public bool TryOpenTile(EntityCoordinates coords, out EntityCoordinates tile)
     {
         tile = default;
         if (_transform.GetGrid(coords) is not { } gridUid || !TryComp<MapGridComponent>(gridUid, out var grid))

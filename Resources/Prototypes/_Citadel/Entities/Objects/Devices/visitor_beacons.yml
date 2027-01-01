@@ -166,3 +166,23 @@
   id: VisitorBeaconEvac
   name: "[Service] [Evac] beacon"
   description: Visitors wait here for a ride to the trade station when there is no docking beacon.
+
+- type: entity
+  parent: [ BaseVisitorBeacon, DefaultStationBeaconSecurity ]
+  id: VisitorBeaconCell
+  name: "[Security] [Cell] beacon"
+  description: Marks a cell. A multitool links it to a prison monitor.
+  components:
+  - type: StationVisitorBeacon
+    purpose: Cell
+  - type: NavMapBeacon
+    defaultText: station-beacon-cell
+
+- type: entity
+  parent: [ BaseVisitorBeacon, DefaultStationBeaconPermaBrig ]
+  id: VisitorBeaconPermaBrig
+  name: "[Security] [Perma] beacon"
+  description: Marks the permanent brig. It reaches as far as the doors with security access and the turnstiles.
+  components:
+  - type: StationVisitorBeacon
+    purpose: PermaBrig

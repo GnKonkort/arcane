@@ -35,7 +35,8 @@ public enum VisitorDrive : byte
     StepAside,
     Reading,
     Alcohol,
-    Masturbate,
+    Relief,
+    Grope,
     Graffiti,
     Collect,
     Seat,
@@ -44,6 +45,13 @@ public enum VisitorDrive : byte
     HomeLife,
     Room,
     Wander,
+    Custody,
+    Escape,
+    PrisonLife,
+    Garden,
+    Cook,
+    Work,
+    Treat,
 }
 
 public enum VisitorStep : byte
@@ -79,6 +87,15 @@ public sealed partial class StationVisitorDriveComponent : Component
 
     [ViewVariables]
     public TimeSpan NextCheck;
+
+    /// <summary>
+    /// How many times the same drive has been planned since <see cref="PlansSince"/>, to notice one that goes in circles.
+    /// </summary>
+    [ViewVariables]
+    public int Plans;
+
+    [ViewVariables]
+    public TimeSpan PlansSince;
 
     [ViewVariables]
     public Dictionary<VisitorDrive, TimeSpan> BlockedUntil = new();

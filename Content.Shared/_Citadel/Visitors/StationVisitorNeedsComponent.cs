@@ -83,4 +83,17 @@ public sealed partial class StationVisitorNeedsComponent : Component
     /// Food in sight the visitor walks to.
     /// </summary>
     public EntityUid? MealItem;
+
+    /// <summary>
+    /// A crate, a fridge, or a bag the food lies in.
+    /// </summary>
+    public EntityUid? MealHolder;
+
+    /// <summary>
+    /// An empty vessel to fill with water, where it lies, and the sink for it.
+    /// </summary>
+    public EntityUid? Cup;
+    public EntityUid? CupHolder;
+    public EntityUid? Sink;
+    public TimeSpan? SinkUntil;
 }

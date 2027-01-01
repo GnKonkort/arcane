@@ -15,7 +15,7 @@ public sealed partial class StationVisitorPersonalitySystem
         if (social.FleeUntil > _timing.CurTime)
             return true;
 
-        return social.Character == StationVisitorCharacter.Shy && !social.Horny && SeesExposure(uid);
+        return social.Character == StationVisitorCharacter.Shy && !social.IsHorny && SeesExposure(uid);
     }
 
     public bool FindFleeMove(EntityUid uid)
@@ -127,23 +127,6 @@ public sealed partial class StationVisitorPersonalitySystem
         if (failed)
             _needs.NoteFailed(uid, target);
         social.PersonalityTarget = null;
-    }
-
-    public bool WantsMasturbate(EntityUid uid)
-    {
-        return TryComp<StationVisitorSocialComponent>(uid, out var social)
-            && social.Horny
-            && _timing.CurTime >= social.NextPersonality
-            && IsAlone(uid, Transform(uid));
-    }
-
-    public VisitorStep MasturbateStep(EntityUid uid)
-    {
-        if (!TryComp<StationVisitorSocialComponent>(uid, out var social) || !_random.Prob(0.18f) || !TryMasturbate(uid))
-            return VisitorStep.Failed;
-
-        DelayPersonality(social);
-        return VisitorStep.Done;
     }
 
     public bool WantsGraffiti(EntityUid uid)

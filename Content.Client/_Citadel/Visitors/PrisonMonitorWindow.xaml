@@ -1,0 +1,73 @@
+<controls:FancyWindow xmlns="https://spacestation14.io"
+                      xmlns:controls="clr-namespace:Content.Client.UserInterface.Controls"
+                      xmlns:gfx="clr-namespace:Robust.Client.Graphics;assembly=Robust.Client"
+                      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                      x:Class="Content.Client._Citadel.Visitors.PrisonMonitorWindow"
+                      Title="{Loc prison-monitor-title}"
+                      MinSize="340 480"
+                      SetSize="380 580">
+    <BoxContainer Orientation="Vertical" Margin="10" SeparationOverride="8">
+        <BoxContainer Orientation="Horizontal" SeparationOverride="6">
+            <Button Name="InfoTab" Text="{Loc prison-monitor-tab-info}" ToggleMode="True" HorizontalExpand="True" />
+            <Button Name="PrisonersTab" ToggleMode="True" HorizontalExpand="True" />
+        </BoxContainer>
+
+        <PanelContainer Name="AlarmPanel" HorizontalExpand="True" Visible="False">
+            <PanelContainer.PanelOverride>
+                <gfx:StyleBoxFlat BackgroundColor="#5A1616" BorderColor="#D23C3C" BorderThickness="1" />
+            </PanelContainer.PanelOverride>
+            <RichTextLabel Name="AlarmLabel" Margin="8 6" HorizontalExpand="True" />
+        </PanelContainer>
+
+        <BoxContainer Name="InfoScreen" Orientation="Vertical" VerticalExpand="True" SeparationOverride="8">
+            <PanelContainer HorizontalExpand="True" VerticalExpand="True">
+                <PanelContainer.PanelOverride>
+                    <gfx:StyleBoxFlat BackgroundColor="#281C1C" BorderColor="#523D3D" BorderThickness="1" />
+                </PanelContainer.PanelOverride>
+                <BoxContainer Orientation="Vertical" Margin="10" SeparationOverride="6">
+                    <RichTextLabel Name="StatusLabel" HorizontalExpand="True" />
+                    <RichTextLabel Name="BeaconLabel" HorizontalExpand="True" />
+                    <Label Name="PlacesLabel" />
+                    <Label Name="TilesLabel" />
+                    <Control VerticalExpand="True" />
+                    <Button Name="RescanButton" Text="{Loc prison-monitor-rescan}" ToolTip="{Loc prison-monitor-rescan-hint}" HorizontalAlignment="Left" />
+                </BoxContainer>
+            </PanelContainer>
+            <PanelContainer Name="MoneyPanel" HorizontalExpand="True" Visible="False">
+                <PanelContainer.PanelOverride>
+                    <gfx:StyleBoxFlat BackgroundColor="#281C1C" BorderColor="#523D3D" BorderThickness="1" />
+                </PanelContainer.PanelOverride>
+                <BoxContainer Orientation="Horizontal" Margin="10" SeparationOverride="8">
+                    <BoxContainer Orientation="Vertical" HorizontalExpand="True" SeparationOverride="2">
+                        <Label Name="MoneyLabel" StyleClasses="LabelHeading" />
+                        <Label Name="IncomeLabel" StyleClasses="LabelSubText" />
+                    </BoxContainer>
+                    <Button Name="WithdrawButton" Text="{Loc prison-monitor-withdraw}" VerticalAlignment="Center" />
+                </BoxContainer>
+            </PanelContainer>
+        </BoxContainer>
+
+        <BoxContainer Name="ListScreen" Orientation="Vertical" VerticalExpand="True" Visible="False">
+            <Label Name="EmptyLabel" Text="{Loc prison-monitor-empty}" HorizontalAlignment="Center" Margin="0 16" />
+            <ScrollContainer VerticalExpand="True" HorizontalExpand="True" HScrollEnabled="False">
+                <BoxContainer Name="PrisonerList" Orientation="Vertical" HorizontalExpand="True" SeparationOverride="4" />
+            </ScrollContainer>
+        </BoxContainer>
+
+        <BoxContainer Name="CardScreen" Orientation="Vertical" VerticalExpand="True" Visible="False" SeparationOverride="8">
+            <BoxContainer Orientation="Horizontal" SeparationOverride="8">
+                <Button Name="BackButton" Text="{Loc prison-monitor-back}" />
+                <Label Name="CardName" StyleClasses="LabelHeading" HorizontalExpand="True" ClipText="True" />
+            </BoxContainer>
+            <PanelContainer HorizontalExpand="True" VerticalExpand="True">
+                <PanelContainer.PanelOverride>
+                    <gfx:StyleBoxFlat BackgroundColor="#281C1C" BorderColor="#523D3D" BorderThickness="1" />
+                </PanelContainer.PanelOverride>
+                <BoxContainer Orientation="Horizontal" Margin="10" SeparationOverride="10">
+                    <SpriteView Name="Portrait" OverrideDirection="South" Scale="2 2" SetSize="64 96" VerticalAlignment="Top" />
+                    <BoxContainer Name="CardLines" Orientation="Vertical" SeparationOverride="6" HorizontalExpand="True" />
+                </BoxContainer>
+            </PanelContainer>
+        </BoxContainer>
+    </BoxContainer>
+</controls:FancyWindow>

@@ -15,6 +15,7 @@ namespace Content.Server._Citadel.Visitors;
 
 public sealed partial class StationVisitorSystem
 {
+    private static readonly TimeSpan SitPause = TimeSpan.FromSeconds(4);
     private const float WheelchairReach = 1.4f;
     private const float LeaveRange = 1.8f;
     private const float SamePlaceRange = 6f;
@@ -79,12 +80,46 @@ public sealed partial class StationVisitorSystem
             visitor.LeaveGoal = null;
     }
 
+    /// <summary>
+    /// Sits down. A seat can throw the visitor off at once, and then it waits a little instead of trying again every tick.
+    /// </summary>
+    public bool TryTakeSeat(EntityUid uid, EntityUid seat)
+    {
+        if (!TryComp<StationVisitorComponent>(uid, out var visitor) || _timing.CurTime < visitor.NextSit)
+            return false;
+
+        if (!_buckle.TryBuckle(uid, uid, seat, popup: false))
+            return false;
+
+        visitor.NextSit = _timing.CurTime + SitPause;
+        return _buckle.IsBuckled(uid);
+    }
+
     public void StandUp(Entity<StationVisitorComponent> ent)
     {
         if (_buckle.IsBuckled(ent) && !IsInWheelchair(ent))
+        {
             _buckle.TryUnbuckle(ent, ent, popup: false);
 
+            // Whatever it sat for, its legs are rested now.
+            ent.Comp.NextLeisure = _timing.CurTime + SeatPause(ent);
+        }
+
         ent.Comp.SitUntil = TimeSpan.Zero;
+    }
+
+    /// <summary>
+    /// How long a visitor stays on its feet before it looks for a seat without a reason.
+    /// </summary>
+    private TimeSpan SeatPause(EntityUid uid)
+    {
+        var patience = CompOrNull<StationVisitorSocialComponent>(uid)?.Character switch
+        {
+            StationVisitorCharacter.Calm => 0.75f,
+            StationVisitorCharacter.Lively or StationVisitorCharacter.Curious => 1.5f,
+            _ => 1f,
+        };
+        return TimeSpan.FromMinutes(_random.NextFloat(4f, 8f) * patience);
     }
 
     public bool WantsDisembark(EntityUid uid)
@@ -237,7 +272,7 @@ public sealed partial class StationVisitorSystem
         var shy = CompOrNull<StationVisitorSocialComponent>(uid)?.Character == StationVisitorCharacter.Shy;
         foreach (var strap in _lookup.GetEntitiesInRange<StrapComponent>(Transform(uid).Coordinates, SeatRange))
         {
-            if (strap.Comp.BuckledEntities.Count > 0 || HasComp<VehicleComponent>(strap))
+            if (strap.Comp.BuckledEntities.Count > 0 || HasComp<VehicleComponent>(strap) || !_prison.Allows(uid, strap))
                 continue;
 
             var score = CountSeated(uid, Transform(strap).Coordinates) * (shy ? -1f : 1f) + _random.NextFloat(0.8f);
@@ -282,7 +317,6 @@ public sealed partial class StationVisitorSystem
             return VisitorStep.Running;
 
         StandUp((uid, visitor));
-        visitor.NextLeisure = _timing.CurTime + TimeSpan.FromSeconds(_random.NextFloat(20f, 40f));
         return VisitorStep.Done;
     }
 
@@ -293,12 +327,15 @@ public sealed partial class StationVisitorSystem
             if (strap.Comp.BuckledEntities.Count > 0 || HasComp<VehicleComponent>(strap))
                 continue;
 
-            if (!_buckle.TryBuckle(uid, uid, strap, popup: false))
+            if (!TryTakeSeat(uid, strap))
                 continue;
 
             // Company keeps people at the table.
             var company = CountSeated(uid, Transform(uid).Coordinates) > 0;
-            visitor.SitUntil = _timing.CurTime + TimeSpan.FromSeconds(company ? _random.NextFloat(90f, 220f) : _random.NextFloat(25f, 60f));
+            visitor.SitUntil = _timing.CurTime + TimeSpan.FromSeconds(company ? _random.NextFloat(45f, 100f) : _random.NextFloat(20f, 45f));
+
+            // Somebody thrown off the seat does not climb back at once.
+            visitor.NextLeisure = visitor.SitUntil + SeatPause(uid);
             return true;
         }
 

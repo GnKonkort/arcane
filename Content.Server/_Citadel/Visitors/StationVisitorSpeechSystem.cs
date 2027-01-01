@@ -58,6 +58,7 @@ public sealed partial class StationVisitorSpeechSystem : EntitySystem
         ["crew-command"] = "crew",
     };
 
+    [Dependency] private readonly StationVisitorPrisonSystem _prison = default!;
     [Dependency] private readonly IGameTiming _timing = default!;
     [Dependency] private readonly IPrototypeManager _proto = default!;
     [Dependency] private readonly IRobustRandom _random = default!;
@@ -90,7 +91,9 @@ public sealed partial class StationVisitorSpeechSystem : EntitySystem
             var speech = Speech(uid);
             SayPending(uid, speech);
             UpdateIntimate(uid, visitor, social, speech);
-            if (_timing.CurTime >= speech.NextRemark)
+
+            // The small talk is about being a guest here.
+            if (!HasComp<CallWorkerComponent>(uid) && _timing.CurTime >= speech.NextRemark)
                 TryRemark(uid, visitor, social, speech);
         }
     }
@@ -103,6 +106,14 @@ public sealed partial class StationVisitorSpeechSystem : EntitySystem
         var speech = Speech(uid);
         if (PickLine(uid, speech, Prefixes(uid, context), true) is { } key)
             Utter(uid, speech, key, listener, args);
+    }
+
+    /// <summary>
+    /// A direct reply to something that comes again and again, such as a bandage after a bandage. Only the first one gets words.
+    /// </summary>
+    public bool AnswerRarely(EntityUid uid, string context, EntityUid? listener = null)
+    {
+        return Subject(uid, Speech(uid), context, listener, UrgentCooldown);
     }
 
     /// <summary>

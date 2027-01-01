@@ -1,11 +1,6 @@
 using System.Linq;
 using Content.Server._Citadel.NPC;
 using Content.Server.Decals;
-using Content.Shared._Arcane.ErpPanel;
-using Content.Shared._Arcane.ERP;
-using Content.Shared._Arcane.ERP.OrgansAppearance;
-using Content.Shared._Arcane.ERP.Preferences;
-using Content.Shared._Citadel.ERP;
 using Content.Shared._Citadel.Visitors;
 using Content.Shared.Body.Components;
 using Content.Shared.Body.Systems;
@@ -46,11 +41,9 @@ public sealed partial class StationVisitorPersonalitySystem : EntitySystem
     [Dependency] private readonly SharedTransformSystem _transform = default!;
     [Dependency] private readonly DecalSystem _decals = default!;
     [Dependency] private readonly NpcInventorySystem _inventory = default!;
-    [Dependency] private readonly InventorySystem _worn = default!;
     [Dependency] private readonly SharedSolutionContainerSystem _solutions = default!;
     [Dependency] private readonly StomachSystem _stomach = default!;
     [Dependency] private readonly SharedBodySystem _body = default!;
-    [Dependency] private readonly SharedErpPanelSystem _erp = default!;
     [Dependency] private readonly MobStateSystem _mobState = default!;
     [Dependency] private readonly StationVisitorBeaconSystem _beacons = default!;
     [Dependency] private readonly StationVisitorSpeechSystem _speech = default!;
@@ -214,22 +207,6 @@ public sealed partial class StationVisitorPersonalitySystem : EntitySystem
     }
 
     /// <summary>
-    /// Deliberate reaction of a horny witness to an intimate act nearby, so this skips the privacy check.
-    /// </summary>
-    public bool TryWatchMasturbate(EntityUid uid)
-    {
-        return TryMasturbate(uid);
-    }
-
-    /// <summary>
-    /// True when no player, other visitor, or other person stands nearby with a clear line of sight to this visitor.
-    /// </summary>
-    private bool IsAlone(EntityUid uid, TransformComponent xform)
-    {
-        return IsPrivate(uid, _transform.GetMapCoordinates(uid, xform));
-    }
-
-    /// <summary>
     /// True when nobody other than the visitor and their partner can see the given place.
     /// </summary>
     public bool IsPrivate(EntityUid uid, MapCoordinates here, EntityUid? partner = null)
@@ -274,30 +251,6 @@ public sealed partial class StationVisitorPersonalitySystem : EntitySystem
 
         var there = _transform.GetMapCoordinates(other, otherXform);
         return _examine.InRangeUnOccluded(there, here, PrivacyRange, null);
-    }
-
-    private bool TryMasturbate(EntityUid uid)
-    {
-        if (!TryComp<HumanoidAppearanceComponent>(uid, out var humanoid) || humanoid.Age < 21)
-            return false;
-
-        if (TryComp<ErpStatusComponent>(uid, out var status) && status.Preference == ErpPreference.No)
-            return false;
-
-        if (_worn.TryGetSlotEntity(uid, "jumpsuit", out var suit) && TryComp<ErpJumpsuitFlyComponent>(suit, out var fly) && !fly.Open)
-        {
-            fly.Open = true;
-            Dirty(suit.Value, fly);
-        }
-
-        if (!StationVisitorExposure.GenitalsVisible(uid, EntityManager))
-            return false;
-
-        var action = "CockFap";
-        if (TryComp<ErpOrganVisualsComponent>(uid, out var organs) && organs.Organs.ContainsKey(ErpOrganSlots.Vagina) && !organs.Organs.ContainsKey(ErpOrganSlots.Penis))
-            action = "PussyFingering";
-
-        return _erp.TryProccessForcedInteraction(uid, uid, action);
     }
 
     private bool TryDrink(EntityUid uid, EntityUid drink)

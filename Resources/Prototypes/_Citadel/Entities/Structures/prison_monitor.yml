@@ -1,0 +1,24 @@
+- type: entity
+  parent: BaseWallmountMetallic
+  id: PrisonMonitor
+  name: prison monitor
+  description: Shows who sits in a cell or in the permanent brig. A multitool links it to the beacon of the place.
+  components:
+  - type: Sprite
+    sprite: _Citadel/Structures/prison_monitor.rsi
+    layers:
+    - state: base
+    - state: display-full
+      shader: unshaded
+  - type: WallMount
+  - type: PrisonMonitor
+  - type: AccessReader
+    access: [["Security"]]
+  - type: ActivatableUI
+    key: enum.PrisonMonitorUiKey.Key
+  - type: UserInterface
+    interfaces:
+      enum.PrisonMonitorUiKey.Key:
+        type: PrisonMonitorBoundUserInterface
+  - type: Transform
+    anchored: true

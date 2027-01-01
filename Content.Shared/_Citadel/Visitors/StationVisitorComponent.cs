@@ -116,6 +116,9 @@ public sealed partial class StationVisitorComponent : Component
     [DataField]
     public TimeSpan SitUntil;
 
+    [ViewVariables]
+    public TimeSpan NextSit;
+
     [DataField]
     public TimeSpan ListenUntil;
 

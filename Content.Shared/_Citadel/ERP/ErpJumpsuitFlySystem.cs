@@ -29,6 +29,18 @@ public sealed class ErpJumpsuitFlySystem : EntitySystem
         return TryComp<ErpJumpsuitFlyComponent>(uid, out var fly) && fly.Open && !IsSkirt(uid);
     }
 
+    /// <summary>
+    /// Opens or closes the fly without a menu. False when this clothing has none or it is already so.
+    /// </summary>
+    public bool TrySetOpen(EntityUid uid, bool open)
+    {
+        if (!TryComp<ErpJumpsuitFlyComponent>(uid, out var fly) || fly.Open == open || IsSkirt(uid))
+            return false;
+
+        SetOpen((uid, fly), open);
+        return true;
+    }
+
     private void OnGetVerbs(Entity<ErpJumpsuitFlyComponent> ent, ref GetVerbsEvent<AlternativeVerb> args)
     {
         if (!args.CanAccess || !args.CanInteract || args.Hands == null)

@@ -44,72 +44,6 @@ public sealed partial class StationVisitorBeaconSystem
         return TryGetErrand(uid, out var purpose) && FindTrip(uid, purpose);
     }
 
-    public bool WantsReading(EntityUid uid)
-    {
-        if (!TryComp<StationVisitorSocialComponent>(uid, out var social) || !TryComp<StationVisitorMindComponent>(uid, out var mind))
-            return false;
-
-        return (StationVisitorPersonality.Has(social.Traits, StationVisitorTrait.Bookworm) || social.Character == StationVisitorCharacter.Shy)
-            && _timing.CurTime >= mind.NextReading;
-    }
-
-    public bool FindReading(EntityUid uid)
-    {
-        var trip = EnsureComp<StationVisitorBeaconTripComponent>(uid);
-        if (trip.ArrivedAt == null)
-            return FindTrip(uid, StationVisitorBeaconPurpose.Library);
-
-        if (trip.Beacon is not { } beacon || !TryFindBook(uid, beacon, out var place))
-            return false;
-
-        _visitors.SetMoveTarget(uid, place);
-        return true;
-    }
-
-    public VisitorStep ReadingStep(EntityUid uid)
-    {
-        if (!TryComp<StationVisitorMindComponent>(uid, out var mind) || !TryComp<StationVisitorBeaconTripComponent>(uid, out var trip))
-            return VisitorStep.Failed;
-
-        if (mind.Activity == StationVisitorActivity.Reading)
-        {
-            _mind.TrySitNearby(uid);
-            if (_timing.CurTime < mind.ActivityUntil)
-                return VisitorStep.Running;
-
-            mind.NextReading = _timing.CurTime + TimeSpan.FromMinutes(2);
-            return VisitorStep.Done;
-        }
-
-        // The first arrival is at the beacon. The next plan walks to the book itself.
-        if (trip.ArrivedAt == null)
-        {
-            trip.ArrivedAt = _timing.CurTime;
-            return VisitorStep.Done;
-        }
-
-        if (trip.Beacon is not { } beacon || !TryFindBook(uid, beacon, out var place) || !_transform.InRange(uid, place, 1.8f))
-            return VisitorStep.Failed;
-
-        var book = HasBookTag(place) ? place : TakeShelfBook(place);
-        if (book == null || !_inventory.IsHolding(uid, book.Value) && !_inventory.TryPickupLoose(uid, book.Value))
-            return VisitorStep.Failed;
-
-        mind.Activity = StationVisitorActivity.Reading;
-        mind.ActivityUntil = _timing.CurTime + TimeSpan.FromSeconds(28);
-        return VisitorStep.Running;
-    }
-
-    public void StopReading(EntityUid uid, bool failed)
-    {
-        ClearTrip(uid, failed);
-        if (!TryComp<StationVisitorMindComponent>(uid, out var mind) || mind.Activity != StationVisitorActivity.Reading)
-            return;
-
-        mind.Activity = StationVisitorActivity.None;
-        _inventory.StowHeldItems(uid);
-    }
-
     /// <summary>
     /// Walks to the nearest beacon that serves this purpose and did not fail recently.
     /// </summary>
@@ -181,15 +115,5 @@ public sealed partial class StationVisitorBeaconSystem
             _ => StationVisitorBeaconPurpose.None,
         };
         return purpose != StationVisitorBeaconPurpose.None;
-    }
-
-    private bool TryFindBook(EntityUid uid, EntityUid beacon, out EntityUid place)
-    {
-        place = default;
-        if (FindLooseBook(Transform(uid)) is not { } book)
-            return TryGetShelf(beacon, out place);
-
-        place = book;
-        return true;
     }
 }

@@ -153,7 +153,7 @@ public sealed partial class StationVisitorSocialSystem
         AddFavor(visitor, social, user, StationVisitorReputation.Inject, "medicine");
         Witness(visitor, user, StationVisitorReputation.SawHelp, "saw-help");
         _persona.Feel(visitor, "healed", 12);
-        _speech.Answer(visitor, "heal", user);
+        _speech.AnswerRarely(visitor, "heal", user);
     }
 
     private void NoteAssault(Entity<StationVisitorComponent> visitor, StationVisitorSocialComponent social, EntityUid attacker, float damage)

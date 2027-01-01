@@ -13,6 +13,7 @@ public sealed partial class StationVisitorConsoleWindow : FancyWindow
     public event Action? OnForceCall;
     public event Action? OnToggleBan;
     public event Action<StationVisitorSpawnMode>? OnSpawnMode;
+    public event Action<StationVisitorLookMode>? OnLookMode;
 
     /// <summary>
     /// Null gives the choice back to the popularity of the station.
@@ -28,6 +29,15 @@ public sealed partial class StationVisitorConsoleWindow : FancyWindow
         SpawnButton.AddItem(Loc.GetString("station-visitor-console-spawn-arrivals"), (int) StationVisitorSpawnMode.Arrivals);
         SpawnButton.AddItem(Loc.GetString("station-visitor-console-spawn-cryo"), (int) StationVisitorSpawnMode.Cryo);
         SpawnButton.AddItem(Loc.GetString("station-visitor-console-spawn-both"), (int) StationVisitorSpawnMode.Both);
+        LookButton.AddItem(Loc.GetString("station-visitor-console-look-random"), (int) StationVisitorLookMode.Random);
+        LookButton.AddItem(Loc.GetString("station-visitor-console-look-presets"), (int) StationVisitorLookMode.Presets);
+        LookButton.AddItem(Loc.GetString("station-visitor-console-look-mixed"), (int) StationVisitorLookMode.Mixed);
+        LookButton.OnItemSelected += args =>
+        {
+            LookButton.SelectId(args.Id);
+            if (!_updating)
+                OnLookMode?.Invoke((StationVisitorLookMode) args.Id);
+        };
         RecallButton.OnPressed += _ => OnRecall?.Invoke();
         ForceCallButton.OnPressed += _ => OnForceCall?.Invoke();
         BanButton.OnPressed += _ => OnToggleBan?.Invoke();
@@ -111,6 +121,8 @@ public sealed partial class StationVisitorConsoleWindow : FancyWindow
             : "station-visitor-console-limit-popular", ("count", state.Limit));
         LimitAutoButton.Disabled = !state.LimitSet;
         SpawnButton.SelectId((int) state.SpawnMode);
+        LookLabel.Text = Loc.GetString("station-visitor-console-look", ("count", state.Looks), ("costumes", state.Costumes));
+        LookButton.SelectId((int) state.LookMode);
         _updating = false;
     }
 }

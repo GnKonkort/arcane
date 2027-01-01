@@ -34,6 +34,7 @@ public sealed partial class StationVisitorTraitorSystem : EntitySystem
 
     private static readonly TimeSpan CheckInterval = TimeSpan.FromSeconds(1);
 
+    [Dependency] private readonly StationVisitorPrisonSystem _prison = default!;
     [Dependency] private readonly IConfigurationManager _config = default!;
     [Dependency] private readonly IGameTiming _timing = default!;
     [Dependency] private readonly IPrototypeManager _proto = default!;
@@ -110,11 +111,11 @@ public sealed partial class StationVisitorTraitorSystem : EntitySystem
     }
 
     /// <summary>
-    /// True while the visitor acts out its role. A changeling between two hunts is a guest again and does not count.
+    /// True while the visitor acts out its role. Behind bars it lives like any other prisoner. A changeling between two hunts is a guest again and does not count.
     /// </summary>
     public bool IsRevealed(EntityUid uid)
     {
-        return TryComp<StationVisitorTraitorComponent>(uid, out var traitor) && traitor is { Revealed: true, Hidden: false };
+        return TryComp<StationVisitorTraitorComponent>(uid, out var traitor) && traitor is { Revealed: true, Hidden: false } && !_prison.IsPrisoner(uid);
     }
 
     /// <summary>

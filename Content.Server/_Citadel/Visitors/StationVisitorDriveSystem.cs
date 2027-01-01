@@ -1,3 +1,4 @@
+using Content.Server._Citadel.NPC;
 using Content.Server.NPC.Components;
 using Content.Server.NPC.HTN;
 using Content.Shared.Buckle;
@@ -32,6 +33,8 @@ public sealed class StationVisitorDriveSystem : EntitySystem
     // A place that moved farther than this is walked to anew.
     private const float GoalShift = 1.5f;
     private const int MaxDetours = 4;
+    private const int MaxPlans = 10;
+    private static readonly TimeSpan PlansWindow = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan GoalCheckTime = TimeSpan.FromSeconds(1);
 
     [Dependency] private readonly IGameTiming _timing = default!;
@@ -52,7 +55,14 @@ public sealed class StationVisitorDriveSystem : EntitySystem
     [Dependency] private readonly StationVisitorSystem _visitors = default!;
     [Dependency] private readonly StationVisitorTraitorSystem _traitors = default!;
     [Dependency] private readonly StationVisitorLeisureSystem _leisure = default!;
+    [Dependency] private readonly NpcGunDebugSystem _debug = default!;
+    [Dependency] private readonly StationVisitorLustSystem _lust = default!;
     [Dependency] private readonly SharedBuckleSystem _buckle = default!;
+    [Dependency] private readonly StationVisitorPrisonSystem _prison = default!;
+    [Dependency] private readonly StationVisitorCraftSystem _craft = default!;
+    [Dependency] private readonly StationVisitorReadingSystem _reading = default!;
+    [Dependency] private readonly StationVisitorTreatSystem _treats = default!;
+    [Dependency] private readonly CallWorkerSystem _workers = default!;
 
     private DriveEntry[] _pyramid = [];
     private readonly Dictionary<VisitorDrive, DriveEntry> _entries = new();
@@ -68,6 +78,10 @@ public sealed class StationVisitorDriveSystem : EntitySystem
             // Nothing matters more than staying alive, not even the flight home.
             new(VisitorDrive.Threat, _mind.WantsThreat, _mind.FindThreatMove, _mind.ShelterStep, Retry: 1f),
 
+            // In handcuffs there is nothing left to decide. Behind bars, the way out comes first when there is a reason to take it.
+            new(VisitorDrive.Custody, _prison.WantsCustody, Act: _prison.CustodyStep),
+            new(VisitorDrive.Escape, _prison.WantsEscape, _prison.FindEscape, _prison.EscapeStep, _prison.StopEscape, Limit: 120f, Retry: 4f),
+
             // A leaving visitor does nothing else.
             new(VisitorDrive.Leave, _visitors.WantsLeave, _visitors.FindLeave, _visitors.LeaveStep, _visitors.StopLeave, Retry: 5f),
 
@@ -78,6 +92,8 @@ public sealed class StationVisitorDriveSystem : EntitySystem
             // Someone else is busy with the visitor, so it stays put for anything short of danger.
             new(VisitorDrive.SexWalk, _visitors.WantsSexWalk, _visitors.FindSexWalk, Retry: 1f),
             new(VisitorDrive.Hold, _visitors.WantsHold, Act: _visitors.HoldStep),
+            // A hired worker has its job in place of everything below.
+            new(VisitorDrive.Work, _workers.WantsWork, _workers.FindWork, _workers.WorkStep, _workers.StopWork, Retry: 3f),
             new(VisitorDrive.Flee, _personality.WantsFlee, _personality.FindFleeMove, _personality.FleeStep, Limit: 30f, Retry: 10f),
             new(VisitorDrive.WatchLeave, _social.WantsWatchLeave, _social.FindWatchLeave, _social.WatchLeaveStep, _social.StopWatchLeave, Limit: 15f),
 
@@ -88,6 +104,7 @@ public sealed class StationVisitorDriveSystem : EntitySystem
 
             // Body needs. Hunger and thirst share one entry and are compared by severity inside it.
             new(VisitorDrive.Meal, _needs.WantsMeal, _needs.FindMeal, _needs.MealStep, _needs.AbandonTrip, Limit: 300f),
+            new(VisitorDrive.Treat, _treats.WantsTreat, _treats.FindTreat, _treats.TreatStep, _treats.StopTreat, Limit: 120f, Retry: 5f),
             new(VisitorDrive.Rest, _needs.WantsRest, _needs.FindRest, _needs.RestStep, _needs.AbandonTrip, Limit: 120f, Patient: true),
 
             // Clothing and privacy.
@@ -104,15 +121,20 @@ public sealed class StationVisitorDriveSystem : EntitySystem
             // Dirt on the body or the clothes. Below injury and an open order, above company and wandering.
             new(VisitorDrive.Hygiene, _hygiene.WantsHygiene, _hygiene.FindHygiene, _hygiene.HygieneStep, _hygiene.StopHygiene, Limit: 420f),
 
+            // Arousal that has lasted for too long.
+            new(VisitorDrive.Relief, _lust.WantsRelief, _lust.FindRelief, _lust.ReliefStep, _lust.StopRelief, Limit: 150f, Retry: 30f),
+
             // Company.
             new(VisitorDrive.Visit, _lodgers.WantsVisit, _lodgers.FindVisitMove, _lodgers.VisitStep, _lodgers.StopVisit, Patient: true),
             new(VisitorDrive.Talk, _needs.WantsTalk, _needs.FindTalkMove, _needs.TalkStep, _needs.AbandonTrip, Limit: 45f, Patient: true),
 
             // Leisure.
             new(VisitorDrive.Play, _leisure.WantsPlay, _leisure.FindPlay, _leisure.PlayStep, _leisure.StopPlay, Limit: 240f, Retry: 20f, Patient: true),
-            new(VisitorDrive.Reading, _beacons.WantsReading, _beacons.FindReading, _beacons.ReadingStep, _beacons.StopReading, Limit: 300f, Patient: true),
+            new(VisitorDrive.Reading, _reading.WantsReading, _reading.FindReading, _reading.ReadingStep, _reading.StopReading, Limit: 360f, Retry: 30f, Patient: true),
+            new(VisitorDrive.Cook, _craft.WantsCook, _craft.FindCook, _craft.CookStep, _craft.StopCook, Limit: 900f, Retry: 30f, Patient: true),
+            new(VisitorDrive.Garden, _craft.WantsGarden, _craft.FindGarden, _craft.GardenStep, _craft.StopGarden, Limit: 120f, Retry: 30f, Patient: true),
             new(VisitorDrive.Alcohol, _personality.WantsAlcohol, _personality.FindAlcoholMove, _personality.PendingStep, _personality.DropPending, Limit: 60f, Retry: 15f, Patient: true),
-            new(VisitorDrive.Masturbate, _personality.WantsMasturbate, Act: _personality.MasturbateStep, Retry: 15f, Patient: true),
+            new(VisitorDrive.Grope, _lust.WantsGrope, _lust.FindGrope, _lust.GropeStep, _lust.StopGrope, Limit: 20f, Retry: 30f),
             new(VisitorDrive.Graffiti, _personality.WantsGraffiti, Act: _personality.GraffitiStep, Retry: 15f, Patient: true),
             new(VisitorDrive.Collect, _personality.WantsCollect, _personality.FindCollectMove, _personality.PendingStep, _personality.DropPending, Limit: 60f, Retry: 15f, Patient: true),
             new(VisitorDrive.Seat, _visitors.WantsSeat, _visitors.FindSeat, _visitors.SeatStep, Limit: 120f, Retry: 15f, Patient: true),
@@ -122,6 +144,7 @@ public sealed class StationVisitorDriveSystem : EntitySystem
             new(VisitorDrive.Room, _lodgers.WantsRoom, _lodgers.FindRoomMove, _lodgers.RoomStep, Patient: true),
 
             // Nothing else to do here.
+            new(VisitorDrive.PrisonLife, _prison.WantsPrisonLife, _prison.FindPrisonLife, _prison.PrisonLifeStep, _prison.StopPrisonLife, Limit: 180f, Retry: 15f, Patient: true),
             new(VisitorDrive.Wander, _visitors.WantsWander, _visitors.FindWander, _visitors.WanderStep, _visitors.StopWander, Limit: 360f, Retry: 1f),
         ];
 
@@ -165,7 +188,10 @@ public sealed class StationVisitorDriveSystem : EntitySystem
 
         foreach (var entry in _pyramid)
         {
-            if (visitor.Leaving && entry.Drive is not (VisitorDrive.Leave or VisitorDrive.Threat))
+            if (visitor.Leaving && entry.Drive is not (VisitorDrive.Leave or VisitorDrive.Threat or VisitorDrive.Custody or VisitorDrive.Escape))
+                continue;
+
+            if (!_prison.MayDo(uid, entry.Drive) || !_workers.MayDo(uid, entry.Drive))
                 continue;
 
             if (IsBlocked(drive, entry.Drive))
@@ -183,6 +209,11 @@ public sealed class StationVisitorDriveSystem : EntitySystem
         }
 
         Switch(uid, visitor, drive, VisitorDrive.None, false);
+    }
+
+    public bool IsBlocked(EntityUid uid, VisitorDrive which)
+    {
+        return TryComp<StationVisitorDriveComponent>(uid, out var drive) && IsBlocked(drive, which);
     }
 
     private bool IsBlocked(StationVisitorDriveComponent drive, VisitorDrive which)
@@ -243,6 +274,7 @@ public sealed class StationVisitorDriveSystem : EntitySystem
     {
         return TryComp<StationVisitorDriveComponent>(uid, out var drive)
             && !IsEngaged(drive.Current)
+            && !_workers.IsWorker(uid)
             && TryComp<StationVisitorComponent>(uid, out var visitor)
             && !visitor.Leaving
             && visitor.FollowTarget == null
@@ -285,6 +317,14 @@ public sealed class StationVisitorDriveSystem : EntitySystem
             || drive.Current == VisitorDrive.None)
             return VisitorStep.Failed;
 
+        if (GoesInCircles(drive))
+        {
+            _debug.LogAction(uid, "drive-loop", extra: $"{drive.Current}");
+            var urgent = drive.Current is VisitorDrive.Threat or VisitorDrive.Leave or VisitorDrive.Danger or VisitorDrive.Disembark or VisitorDrive.Traitor or VisitorDrive.Escape;
+            Drop(uid, visitor, drive, urgent ? 2f : 30f);
+            return VisitorStep.Failed;
+        }
+
         drive.Planned = drive.Current;
         drive.Goal = null;
         drive.Legs.Clear();
@@ -293,6 +333,16 @@ public sealed class StationVisitorDriveSystem : EntitySystem
         var entry = _entries[drive.Current];
         if (entry.Find == null || entry.Find(uid))
         {
+            // A prisoner gives up on everything beyond the walls. Fear and a way out do not ask.
+            if (drive.Current is not (VisitorDrive.Escape or VisitorDrive.Threat)
+                && visitor.TravelTarget is { } place
+                && !_prison.Allows(uid, place))
+            {
+                drive.Route.Clear();
+                Fail(uid, visitor, drive);
+                return VisitorStep.Failed;
+            }
+
             if (visitor.TravelTarget is { } goal)
                 StartTrip(uid, visitor, drive, goal);
             if (drive.Current == VisitorDrive.Hygiene)
@@ -304,6 +354,20 @@ public sealed class StationVisitorDriveSystem : EntitySystem
             _hygiene.ShowerDebug($"find failed {ToPrettyString(uid)}");
         Fail(uid, visitor, drive);
         return VisitorStep.Failed;
+    }
+
+    /// <summary>
+    /// A drive that ends at once while its need still stands would be planned anew every tick.
+    /// </summary>
+    private bool GoesInCircles(StationVisitorDriveComponent drive)
+    {
+        if (drive.Planned != drive.Current || _timing.CurTime - drive.PlansSince > PlansWindow)
+        {
+            drive.Plans = 0;
+            drive.PlansSince = _timing.CurTime;
+        }
+
+        return ++drive.Plans > MaxPlans;
     }
 
     public VisitorStep Move(EntityUid uid)

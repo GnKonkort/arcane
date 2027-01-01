@@ -169,19 +169,20 @@ public sealed class SharedErpPanelSystem : EntitySystem
         args.Verbs.Add(verb);
     }
 
-    public void ProccessInteraction(EntityUid user, EntityUid target, string interactionId)
+    // модифицированно Citadel: returns whether it happened, because visitors act by the same rules as players.
+    public bool ProccessInteraction(EntityUid user, EntityUid target, string interactionId)
     {
         if (!_prototype.TryIndex<PanelInteractionPrototype>(interactionId, out var interaction))
-            return;
+            return false;
 
         if (!IsValidInteraction(user, target, interaction))
-            return;
+            return false;
 
         if (!TryComp<ErpPanelOwnerComponent>(user, out var userPanel))
-            return;
+            return false;
 
         if (!CheckRequirements(user, target, interaction))
-            return;
+            return false;
 
         if (interaction.TargetArouse != 0 && TryComp<ArousalComponent>(target, out var targetArousalComp))
         {
@@ -221,7 +222,7 @@ public sealed class SharedErpPanelSystem : EntitySystem
         }
 
         if (user == target)
-            return;
+            return true;
 
         if (interaction.UserArouse != 0 && TryComp<ArousalComponent>(user, out var userArousalComp))
         {
@@ -234,6 +235,8 @@ public sealed class SharedErpPanelSystem : EntitySystem
             _arousal.AddArousal(user, userDelta);
             ProccessMoan(user);
         }
+
+        return true;
     }
 
     public void ProccessMoan(EntityUid uid, float customMoaning = 100)

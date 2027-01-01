@@ -13,6 +13,10 @@ public sealed partial class IncreaseArousalSystem : EntityEffectSystem<ArousalCo
 
     protected override void Effect(Entity<ArousalComponent> entity, ref EntityEffectEvent<IncreaseArousal> args)
     {
+        // модифицированно Citadel
+        var felt = new Content.Shared._Citadel.ERP.ArousalReagentEvent();
+        RaiseLocalEvent(entity.Owner, ref felt);
+
         var current = _arousal.GetArousal(entity.Comp);
         if (current >= args.Effect.Maximum)
             return;

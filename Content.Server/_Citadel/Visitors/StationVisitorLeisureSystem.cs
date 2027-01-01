@@ -52,6 +52,7 @@ public sealed class StationVisitorLeisureSystem : EntitySystem
         ["picture"] = new(VisitorHobby.Walks, 10f, 20f, 15f, null),
     };
 
+    [Dependency] private readonly StationVisitorPrisonSystem _prison = default!;
     [Dependency] private readonly IGameTiming _timing = default!;
     [Dependency] private readonly IRobustRandom _random = default!;
     [Dependency] private readonly EntityLookupSystem _lookup = default!;
@@ -152,7 +153,7 @@ public sealed class StationVisitorLeisureSystem : EntitySystem
 
         if (leisure.Until is not { } until)
         {
-            if (seat && !IsOn(uid, toy) && !_buckle.TryBuckle(uid, uid, toy, popup: false))
+            if (seat && !IsOn(uid, toy) && !_visitors.TryTakeSeat(uid, toy))
                 return VisitorStep.Failed;
 
             Start(uid, leisure, game, toy);
@@ -369,6 +370,7 @@ public sealed class StationVisitorLeisureSystem : EntitySystem
     {
         if (TerminatingOrDeleted(toy)
             || _containers.IsEntityOrParentInContainer(toy)
+            || !_prison.Allows(uid, toy)
             || leisure.Bored.TryGetValue(toy, out var until) && _timing.CurTime < until
             || kind is "arcade" or "slots" && !_power.IsPowered(toy))
             return false;

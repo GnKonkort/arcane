@@ -1,0 +1,84 @@
+### Visitor presets: looks and outfits
+
+cmd-visitorpresets-desc = Opens the window with visitor presets: looks and outfits.
+cmd-visitorpresets-help = Usage: visitorpresets
+admin-player-actions-window-visitor-presets = Visitors
+
+station-visitor-console-look = Who arrives (characters: { $count }, costumes: { $costumes })
+station-visitor-console-look-random = Random visitors, no presets
+station-visitor-console-look-presets = From presets
+station-visitor-console-look-mixed = Both
+station-visitor-console-all-here = Every character from the presets is already on the station
+
+visitor-presets-title = Visitor presets
+visitor-presets-tab-looks = Looks
+visitor-presets-tab-outfits = Outfits
+visitor-presets-count = Saved: { $count }
+visitor-presets-new = New
+visitor-presets-delete = Delete
+visitor-presets-delete-sure = Really delete?
+visitor-presets-name = Title:
+visitor-presets-name-hint = Only shown in this list
+visitor-presets-save = Save
+visitor-presets-spawn = Bring here
+visitor-presets-spawn-hint = The saved character appears next to you as an ordinary visitor.
+visitor-presets-random-name = Random name on every arrival
+visitor-presets-outfit = Outfit:
+visitor-presets-outfit-usual = Ordinary clothes
+visitor-presets-outfit-any = Random outfit
+visitor-presets-unnamed = Untitled
+
+visitor-presets-job = Job on the card:
+visitor-presets-job-hint = Visitor
+visitor-presets-sexes = Who gets it:
+visitor-presets-sexes-hint = Counts when the outfit is picked at random. A character it is assigned to always wears it.
+visitor-presets-sex-male = Men
+visitor-presets-sex-female = Women
+visitor-presets-sex-futanari = Futanari
+visitor-presets-sex-unsexed = Unsexed
+visitor-presets-chance = Random visitors: { $chance } %
+visitor-presets-chance-none = Random visitors: never
+visitor-presets-chance-hint = How often a random visitor arrives in this costume. The console has to be set to "Both" or "From presets".
+visitor-presets-search = Search by name or id
+visitor-presets-pick-bag = Bag: add an item
+visitor-presets-bag = Bag
+visitor-presets-bag-count = items: { $count }
+visitor-presets-bag-full = There are too many different things in the bag already.
+visitor-presets-found = Found: { $count }
+visitor-presets-found-many = Found: { $count }, shown: { $shown }. Narrow the search.
+
+visitor-presets-welcome = Pick a preset on the left or make a new one.
+visitor-presets-unsaved = There are unsaved changes. Press once more to discard them.
+visitor-presets-save-first = Save the changes first.
+visitor-presets-saved = Saved: { $title }
+visitor-presets-save-failed = The file was not written. See the server log.
+visitor-presets-too-many = Too many presets are saved.
+visitor-presets-no-species = Unknown species: { $species }
+visitor-presets-too-young = The character must be at least { $age } years old.
+visitor-presets-deleted = Deleted.
+visitor-presets-delete-failed = Deleting failed.
+visitor-presets-spawned = The character has appeared next to you.
+visitor-presets-spawn-failed = The character was not created.
+visitor-presets-left-out = Did not fit: { $items }
+
+visitor-presets-slot-head = Head
+visitor-presets-slot-eyes = Eyes
+visitor-presets-slot-ears = Left ear
+visitor-presets-slot-earsright = Right ear
+visitor-presets-slot-mask = Mask
+visitor-presets-slot-neck = Neck
+visitor-presets-slot-jumpsuit = Jumpsuit
+visitor-presets-slot-outerclothing = Outer clothing
+visitor-presets-slot-gloves = Gloves
+visitor-presets-slot-wrists = Wrists
+visitor-presets-slot-belt = Belt
+visitor-presets-slot-back = Back
+visitor-presets-slot-suitstorage = Suit storage
+visitor-presets-slot-pocket1 = Pocket 1
+visitor-presets-slot-pocket2 = Pocket 2
+visitor-presets-slot-shoes = Shoes
+visitor-presets-slot-socks = Socks
+visitor-presets-slot-underwear = Underwear
+visitor-presets-slot-undershirt = Undershirt
+visitor-presets-slot-plug = Plug
+visitor-presets-slot-groin = Groin

@@ -42,6 +42,12 @@ public sealed partial class StationVisitorRecordComponent : Component
     [DataField]
     public StationVisitorSpawnMode SpawnMode = StationVisitorSpawnMode.Both;
 
+    /// <summary>
+    /// Strangers, characters saved by administrators, or both.
+    /// </summary>
+    [DataField]
+    public StationVisitorLookMode LookMode = StationVisitorLookMode.Random;
+
     [DataField]
     public TimeSpan NextForcedCall;
 }

@@ -1,0 +1,95 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Outfits of hired workers. Nobody carries a weapon, and only the ERT has real cards.
+# Hands and bags are inherited as well, so a child names only what differs.
+
+- type: startingGear
+  id: CallPizzaGear
+  equipment:
+    head: ClothingHeadMailCarrier
+    jumpsuit: ClothingUniformMailCarrier
+    shoes: ClothingShoesColorBlack
+    back: ClothingBackpackSatchel
+    id: VisitorPDA
+  inhand:
+  - FoodBoxPizzaFilled
+
+- type: startingGear
+  id: CallPizzaGearFemale
+  parent: CallPizzaGear
+  equipment:
+    jumpsuit: ClothingUniformSkirtMailCarrier
+
+- type: startingGear
+  id: CallSantaGear
+  equipment:
+    head: ClothingHeadHatSantahat
+    outerClothing: ClothingOuterSanta
+    jumpsuit: ClothingUniformJumpsuitColorRed
+    gloves: ClothingHandsGlovesColorWhite
+    shoes: ClothingShoesColorBlack
+    back: ClothingBackpackSatchel
+    id: VisitorPDA
+  inhand:
+  - PresentRandom
+
+- type: startingGear
+  id: CallErtJanitorGear
+  equipment:
+    head: ClothingHeadHelmetHardsuitERTJanitor
+    mask: ClothingMaskGasERT
+    outerClothing: ClothingOuterHardsuitERTJanitor
+    jumpsuit: ClothingUniformJumpsuitERTJanitor
+    gloves: ClothingHandsGlovesColorPurple
+    shoes: ClothingShoesBootsMagEmergencyResponseTeam
+    ears: ClothingHeadsetAltCentCom
+    belt: ClothingBeltMilitaryWebbingERT
+    back: ClothingBackpackERTJanitor
+    id: ERTJanitorPDA
+  inhand:
+  - AdvMopItem
+  - TrashBagBlue
+
+- type: startingGear
+  id: CallMaidGear
+  equipment:
+    jumpsuit: ClothingUniformJumpskirtCommandMaid
+    gloves: ClothingHandsGlovesLatex
+    shoes: ClothingShoesBootsJackGaloshes
+    ears: ClothingHeadsetService
+    back: ClothingBackpackSatchel
+    id: VisitorPDA
+  inhand:
+  - AdvMopItem
+  - TrashBagBlue
+
+- type: startingGear
+  id: CallParamedicGear
+  equipment:
+    head: ClothingHeadHatParamedicsoft
+    eyes: ClothingEyesHudMedical
+    outerClothing: ClothingOuterCoatParamedicWB
+    jumpsuit: ClothingUniformJumpsuitParamedic
+    gloves: ClothingHandsGlovesLatex
+    shoes: ClothingShoesColorWhite
+    ears: ClothingHeadsetMedical
+    belt: ClothingBeltMedicalEMTFilled
+    back: ClothingBackpackDuffelMedical
+    id: VisitorPDA
+  inhand:
+  - EmergencyRollerBedSpawnFolded
+  storage:
+    back:
+    - DefibrillatorCompact
+    - MedkitAdvancedFilled
+    - MedicatedSuture
+    - Gauze
+    - Bloodpack
+    - EmergencyMedipen
+    - EmergencyMedipen
+    - EmergencyMedipen
+
+- type: startingGear
+  id: CallParamedicGearFemale
+  parent: CallParamedicGear
+  equipment:
+    jumpsuit: ClothingUniformJumpskirtParamedic

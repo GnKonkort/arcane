@@ -49,6 +49,8 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
     // Two free visitors sometimes talk about each other instead of the station.
     private const float ProposalChance = 0.2f;
 
+    [Dependency] private readonly StationVisitorPrisonSystem _prison = default!;
+    [Dependency] private readonly VisitorPresetSystem _presets = default!;
     [Dependency] private readonly IPrototypeManager _proto = default!;
     [Dependency] private readonly IRobustRandom _random = default!;
     [Dependency] private readonly IGameTiming _timing = default!;
@@ -77,6 +79,7 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
     [Dependency] private readonly StationVisitorSpeechSystem _speech = default!;
     [Dependency] private readonly StationVisitorPersonaSystem _persona = default!;
     [Dependency] private readonly StationVisitorReviewSystem _reviews = default!;
+    [Dependency] private readonly StationVisitorLustSystem _lust = default!;
     [Dependency] private readonly NpcGunDebugSystem _debug = default!;
 
     public override void Initialize()
@@ -190,6 +193,7 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
         {
             Id = archive.NextId++,
             Name = Name(uid),
+            Look = CompOrNull<VisitorPresetComponent>(uid)?.Look ?? string.Empty,
             Job = visitor.JobName,
             Species = humanoid.Species,
             Sex = humanoid.Sex,
@@ -220,7 +224,7 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
         var query = EntityQueryEnumerator<StationVisitorComponent, StationVisitorSocialComponent, TransformComponent>();
         while (query.MoveNext(out var uid, out var visitor, out var social, out var xform))
         {
-            if ((visitor.Station ?? _stations.GetOwningStation(uid, xform)) != station || _traitors.IsLost(uid))
+            if ((visitor.Station ?? _stations.GetOwningStation(uid, xform)) != station || _traitors.IsLost(uid) || HasComp<CallWorkerComponent>(uid))
                 continue;
 
             var rep = GetReputation(social, key, station);
@@ -263,12 +267,17 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
         if (!_visitors.TryGetRecallCoordinates(station.Value, out var coords))
             return false;
 
-        var uid = _visitors.SpawnVisitor(coords, station);
+        // A character from a preset comes back in the clothes and with the traits it is known for.
+        var look = _presets.TryGetLook(entry.Look, out var known) ? _presets.Arrive(known) : null;
+        archive.Entries.Remove(entry);
+        var uid = _visitors.SpawnVisitor(coords, station, look);
         if (uid == null)
+        {
+            archive.Entries.Add(entry);
             return false;
+        }
 
         ApplyArchive(uid.Value, entry);
-        archive.Entries.Remove(entry);
         return true;
     }
 
@@ -389,10 +398,10 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
             {
                 StopMoving((uid, visitor), social);
                 _rotate.TryFaceCoordinates(uid, _transform.GetWorldPosition(watched));
-                if (social.Horny && _timing.CurTime >= social.NextErpResponse)
+                if (social.IsHorny && _timing.CurTime >= social.NextErpResponse)
                 {
-                    social.NextErpResponse = _timing.CurTime + TimeSpan.FromSeconds(8);
-                    _personality.TryWatchMasturbate(uid);
+                    social.NextErpResponse = _timing.CurTime + TimeSpan.FromSeconds(4);
+                    _lust.Pleasure(uid, social);
                 }
             }
         }
@@ -422,13 +431,16 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
             return;
         }
 
-        TryOpenFly(uid);
-        _erp.TryProccessForcedInteraction(uid, partner, social.ErpResponse);
+        if (social.ErpResponse == RideResponse && Uncover(uid, social, ErpBodyPartType.Groin) == VisitorStep.Running)
+            return;
+
+        _erp.ProccessInteraction(uid, partner, social.ErpResponse);
     }
 
     private void BeginWatch(EntityUid uid, StationVisitorSocialComponent social, EntityUid target)
     {
-        if (social.TalkUser != null || social.ErpPartner != null || social.Topic == "Sex" || _traitors.IsRevealed(uid))
+        // Under an aphrodisiac nobody is content with looking.
+        if (social.Aphrodisiac || social.TalkUser != null || social.ErpPartner != null || social.Topic == "Sex" || _traitors.IsRevealed(uid))
             return;
 
         if (_timing.CurTime < social.NextWatchAllowed)
@@ -449,7 +461,7 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
 
     private bool StaysWatching(StationVisitorSocialComponent social)
     {
-        if (social.Horny || social.Character == StationVisitorCharacter.Curious)
+        if (social.IsHorny || social.Character == StationVisitorCharacter.Curious)
             return true;
 
         if (social.Character == StationVisitorCharacter.Shy)
@@ -472,6 +484,28 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
             return;
 
         social.WalkAwayFrom = target;
+    }
+
+    public void StepAwayFrom(EntityUid uid, EntityUid target)
+    {
+        if (TryComp<StationVisitorSocialComponent>(uid, out var social))
+            social.WalkAwayFrom = target;
+    }
+
+    /// <summary>
+    /// A few punches with fists. Both stay on the station afterwards.
+    /// </summary>
+    public void StartBrawl(EntityUid uid, EntityUid target)
+    {
+        if (!TryComp<StationVisitorComponent>(uid, out var visitor) || !TryComp<StationVisitorSocialComponent>(uid, out var social) || social.Hostile)
+            return;
+
+        BecomeHostile((uid, visitor), social, target);
+        if (!social.Hostile)
+            return;
+
+        social.Brawl = true;
+        social.FightUntil = _timing.CurTime + TimeSpan.FromSeconds(_random.NextFloat(6f, 10f));
     }
 
     public bool WantsWatchLeave(EntityUid uid)
@@ -513,19 +547,19 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
             return false;
 
         var rep = GetReputation(social, user);
-        if (!social.Horny && rep <= StationVisitorReputation.AcceptErp)
+        if (!social.IsHorny && rep <= StationVisitorReputation.AcceptErp)
             return false;
 
         var response = interactionId switch
         {
             "HairFaceFuck" => "CockBlowjob",
-            "CockPussyFuck" => "CockSelfFuck",
+            "CockPussyFuck" => RideResponse,
             _ => null,
         };
         if (response == null)
             return false;
 
-        var chance = social.Horny ? 0.8f : 0.55f;
+        var chance = social.IsHorny ? 0.8f : 0.55f;
         if (!_random.Prob(chance))
             return false;
 
@@ -535,7 +569,6 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
         social.NextErpResponse = _timing.CurTime + TimeSpan.FromSeconds(1.2f);
         social.HoldUntil = _timing.CurTime + TimeSpan.FromSeconds(_random.NextFloat(18f, 28f));
         StopMoving(visitor, social);
-        TryOpenFly(visitor);
         _speech.SayIntimate(visitor, user, response == "CockBlowjob" ? "mouth" : "ride");
         return true;
     }
@@ -700,6 +733,7 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
         {
             EndDialogue(ent);
             _speech.NoteIntimate(ent, args.User);
+            UncoverFor(ent, social);
         }
 
         if (TryStartErpResponse(ent, social, args.User, args.InteractionId) || !_random.Prob(0.55f))
@@ -735,7 +769,7 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
             social.NextWatchLine = _timing.CurTime + TimeSpan.FromSeconds(40);
             if (!adults || !CanTakePartInSex(uid))
                 _speech.React(uid, "look-away");
-            else if (social.Horny && _random.Prob(0.35f))
+            else if (social.IsHorny && _random.Prob(0.35f))
                 _speech.React(uid, "watch-horny");
             else if (_random.Prob(0.45f))
                 _speech.React(uid, "watch");
@@ -751,7 +785,7 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
         AddFavor(ent, social, args.User, StationVisitorReputation.Heal, "heal");
         Witness(ent, args.User, StationVisitorReputation.SawHelp, "saw-help");
         _persona.Feel(ent, "healed", 12);
-        _speech.Answer(ent, "heal", args.User);
+        _speech.AnswerRarely(ent, "heal", args.User);
     }
 
     private void OnInjected(StationVisitorInjectedEvent args)
@@ -767,13 +801,12 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
         if (!TryComp<StationVisitorComponent>(args.Target, out var visitor) || !TryComp<StationVisitorSocialComponent>(args.Target, out var social))
             return;
 
-        if (social.Horny || GetReputation(social, args.User) > StationVisitorReputation.AcceptErp)
+        if (social.IsHorny || GetReputation(social, args.User) > StationVisitorReputation.AcceptErp)
             return;
 
         AddReputation((args.Target, visitor), social, args.User, StationVisitorReputation.Strip, "strip");
         _speech.Answer(args.Target, "strip", args.User);
         _mind.Remember(args.Target, Name(args.User), "strip");
-        TryOpenFly(args.Target);
     }
 
     private void OnDefib(Entity<StationVisitorComponent> ent, ref TargetDefibrillatedEvent args)
@@ -834,7 +867,7 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
             return false;
         }
 
-        if (social.Horny || rep > StationVisitorReputation.AcceptErp)
+        if (social.IsHorny || rep > StationVisitorReputation.AcceptErp)
         {
             if (!IsErp(interactionId))
                 TryFriendly(visitor, social, user);
@@ -844,7 +877,6 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
         if (rep <= StationVisitorReputation.AcceptErp && IsErp(interactionId))
         {
             _speech.Answer(visitor, "rough", user);
-            TryOpenFly(visitor);
             TryRespond(visitor, user);
         }
         else
@@ -1007,7 +1039,7 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
             EndDialogue(uid);
     }
 
-    private void TrySexAction(EntityUid uid, EntityUid partner)
+    private void TrySexAction(EntityUid uid, StationVisitorSocialComponent social, EntityUid partner)
     {
         if (!CanTakePartInSex(uid) || !CanTakePartInSex(partner))
             return;
@@ -1015,13 +1047,15 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
         if (!_interaction.InRangeUnobstructed(uid, partner, 1.8f))
             return;
 
-        var actions = new List<string> { "HugShoulders", "KissLips", "PussyFingering", "TargetCockFap", "BoobsSqueeze" };
+        // Everybody undresses by themselves, a piece at a time, with a hug or a kiss in between.
+        if (_random.Prob(0.7f) && UncoverFor(uid, social))
+            return;
+
+        var actions = new List<string>(SexActions);
         _random.Shuffle(actions);
         foreach (var action in actions)
         {
-            if (_erp.TryProccessForcedInteraction(uid, partner, action))
-                return;
-            if (_erp.TryProccessForcedInteraction(partner, uid, action))
+            if (_erp.ProccessInteraction(uid, partner, action))
                 return;
         }
     }
@@ -1043,7 +1077,7 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
         if (!TryComp<StationVisitorSocialComponent>(uid, out var self) || !TryComp<StationVisitorSocialComponent>(partner.Value, out var other))
             return;
 
-        var chance = self.Horny || other.Horny ? 0.75f : 0.45f;
+        var chance = self.IsHorny || other.IsHorny ? 0.75f : 0.45f;
         if (_random.Prob(chance))
             BeginSex(uid, visitor, self, partner.Value, other, "invite");
     }
@@ -1078,31 +1112,6 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
         _needs.NoteCompany(uid);
         if (TryComp<StationVisitorComponent>(uid, out _))
             _visitors.SyncVisitor(uid);
-    }
-
-    private void PrepareClothes(EntityUid uid, StationVisitorSocialComponent social)
-    {
-        if (social.StoredClothes.Count > 0)
-            RestoreClothes(uid, social);
-
-        social.StoredClothes.Clear();
-        social.StoredSlots.Clear();
-        var roll = _random.NextFloat();
-        if (roll < 0.34f)
-        {
-            TryOpenFly(uid);
-            return;
-        }
-
-        if (roll < 0.67f)
-        {
-            UnequipSlot(uid, social, "underwear");
-            TryOpenFly(uid);
-            return;
-        }
-
-        foreach (var slot in new[] { "outerClothing", "jumpsuit", "underwear", "undershirt" })
-            UnequipSlot(uid, social, slot);
     }
 
     private void UnequipSlot(EntityUid uid, StationVisitorSocialComponent social, string slot)
@@ -1151,11 +1160,7 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
             }
         }
 
-        if (_inventory.TryGetSlotEntity(uid, "jumpsuit", out var suit) && TryComp<ErpJumpsuitFlyComponent>(suit, out var fly) && fly.Open)
-        {
-            fly.Open = false;
-            Dirty(suit.Value, fly);
-        }
+        FastenSuit(uid, social);
     }
 
     public bool CanRecover(EntityUid uid, EntityUid item)
@@ -1219,7 +1224,7 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
 
             if (!CanTakePartInSex(uid) || !CanTakePartInSex(other))
                 _speech.Remark(uid, "exposed", other);
-            else if (social.Horny)
+            else if (social.IsHorny)
                 _speech.Remark(uid, genitals ? "genitals-horny" : "breasts-horny", other);
             else
                 _speech.Remark(uid, genitals ? "genitals" : "breasts", other);
@@ -1246,12 +1251,16 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
         if (!social.Hostile)
             return;
 
-        if (social.HostileTarget is not { } target || !Exists(target) || _timing.CurTime >= social.FightUntil)
+        if (social.HostileTarget is not { } target || !Exists(target) || _timing.CurTime >= social.FightUntil || social.Brawl && !_mobState.IsAlive(target))
         {
             social.Hostile = false;
             social.HostileTarget = null;
             RestoreVisitorTask(uid);
-            _visitors.SendVisitorToCryo(uid);
+
+            // A slap for wandering hands is no reason to fly home.
+            if (!social.Brawl)
+                _visitors.SendVisitorToCryo(uid);
+            social.Brawl = false;
             return;
         }
 
@@ -1266,12 +1275,13 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
     private void BecomeHostile(Entity<StationVisitorComponent> visitor, StationVisitorSocialComponent social, EntityUid target)
     {
         // It fights with its own plan already, and that plan does not end after a few seconds.
-        if (_traitors.IsRevealed(visitor))
+        if (_traitors.IsRevealed(visitor) || _prison.IsCuffed(visitor))
             return;
 
         InterruptSex(visitor);
         EndDialogue(visitor);
         social.Hostile = true;
+        social.Brawl = false;
         social.HostileTarget = target;
         social.FightUntil = _timing.CurTime + TimeSpan.FromSeconds(12);
         SetHtn(visitor, true);
@@ -1301,6 +1311,7 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
             return;
 
         social.Hostile = false;
+        social.Brawl = false;
         social.HostileTarget = null;
         SetHtn(uid, true);
         RestoreVisitorTask(uid);
@@ -1339,6 +1350,18 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
 
             _visitors.SendVisitorToCryo(uid);
         }
+    }
+
+    /// <summary>
+    /// A saved character that has been here before still knows its friends.
+    /// </summary>
+    public void Remember(EntityUid uid, EntityUid station, string look)
+    {
+        if (!TryComp<StationVisitorArchiveComponent>(station, out var archive) || archive.Entries.Find(item => item.Look == look) is not { } entry)
+            return;
+
+        ApplyArchive(uid, entry);
+        archive.Entries.Remove(entry);
     }
 
     private void ApplyArchive(EntityUid uid, StationVisitorArchiveEntry entry)
@@ -1443,15 +1466,6 @@ public sealed partial class StationVisitorSocialSystem : EntitySystem
     private bool IsErp(string interactionId)
     {
         return _proto.TryIndex<PanelInteractionPrototype>(interactionId, out var interaction) && interaction.Tags.Contains(ErpPanelConstants.ErpInteractionTag);
-    }
-
-    private void TryOpenFly(EntityUid uid)
-    {
-        if (!_inventory.TryGetSlotEntity(uid, "jumpsuit", out var suit) || !TryComp<ErpJumpsuitFlyComponent>(suit, out var fly) || fly.Open)
-            return;
-
-        fly.Open = true;
-        Dirty(suit.Value, fly);
     }
 
     private void TryRespond(Entity<StationVisitorComponent> visitor, EntityUid user)

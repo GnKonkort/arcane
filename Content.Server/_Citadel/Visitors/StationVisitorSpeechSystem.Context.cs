@@ -96,6 +96,13 @@ public sealed partial class StationVisitorSpeechSystem
             return list;
 
         AddSurroundings(uid, visitor, listener, list);
+        if (_prison.IsPrisoner(uid))
+        {
+            list.Add("jail");
+            list.Add(General);
+            return list;
+        }
+
         AddBusiness(uid, visitor, list);
         AddHome(uid, visitor, list);
         AddPlace(uid, list);

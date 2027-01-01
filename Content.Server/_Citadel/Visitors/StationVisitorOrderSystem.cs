@@ -42,6 +42,7 @@ public sealed partial class StationVisitorOrderSystem : EntitySystem
     private static readonly EntProtoId Paper = "Paper";
     private static readonly SoundSpecifier PrintSound = new SoundPathSpecifier("/Audio/Machines/printer.ogg");
 
+    [Dependency] private readonly StationVisitorPrisonSystem _prison = default!;
     [Dependency] private readonly IPrototypeManager _proto = default!;
     [Dependency] private readonly IRobustRandom _random = default!;
     [Dependency] private readonly IGameTiming _timing = default!;
@@ -201,6 +202,7 @@ public sealed partial class StationVisitorOrderSystem : EntitySystem
                 || _stations.GetOwningStation(candidate, candidateXform) != station
                 || !_power.IsPowered(candidate)
                 || _needs.IsFailed(uid, candidate)
+                || !_prison.Allows(uid, candidate)
                 || !xform.Coordinates.TryDistance(EntityManager, candidateXform.Coordinates, out var distance)
                 || distance >= best)
                 continue;

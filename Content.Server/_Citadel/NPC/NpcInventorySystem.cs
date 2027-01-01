@@ -294,10 +294,7 @@ public sealed class NpcInventorySystem : EntitySystem
     public bool TryBringToHand(EntityUid npc, EntityUid item)
     {
         if (_hands.IsHolding(npc, item))
-        {
-            _debug.LogAction(npc, "draw-from-inventory", item, "already held");
             return true;
-        }
 
         _debug.LogAction(npc, "draw-from-inventory-begin", item);
 

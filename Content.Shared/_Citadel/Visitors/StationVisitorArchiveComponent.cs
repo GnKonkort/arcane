@@ -29,6 +29,12 @@ public sealed partial class StationVisitorArchiveEntry
     [DataField]
     public string Job = string.Empty;
 
+    /// <summary>
+    /// The saved look this visitor was made from, if any.
+    /// </summary>
+    [DataField]
+    public string Look = string.Empty;
+
     [DataField]
     public string Species = "Human";
 

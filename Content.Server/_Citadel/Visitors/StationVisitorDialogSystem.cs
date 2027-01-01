@@ -31,6 +31,7 @@ public sealed class StationVisitorDialogSystem : EntitySystem
 
     private static readonly TimeSpan CheckInterval = TimeSpan.FromSeconds(0.2);
 
+    [Dependency] private readonly StationVisitorPrisonSystem _prison = default!;
     [Dependency] private readonly IGameTiming _timing = default!;
     [Dependency] private readonly IRobustRandom _random = default!;
     [Dependency] private readonly ChatSystem _chat = default!;
@@ -44,6 +45,7 @@ public sealed class StationVisitorDialogSystem : EntitySystem
     [Dependency] private readonly StationVisitorSocialSystem _social = default!;
     [Dependency] private readonly StationVisitorSpeechSystem _speech = default!;
     [Dependency] private readonly StationVisitorSystem _visitors = default!;
+    [Dependency] private readonly CallWorkerSystem _workers = default!;
     [Dependency] private readonly UserInterfaceSystem _ui = default!;
 
     private TimeSpan _nextCheck;
@@ -138,6 +140,12 @@ public sealed class StationVisitorDialogSystem : EntitySystem
         Refresh((ent, talk, ent.Comp));
 
         // Small talk of its own must not run into the greeting.
+        if (_workers.IsWorker(ent))
+        {
+            _speech.Answer(ent, _workers.Greeting(ent), user);
+            return;
+        }
+
         _speech.Answer(ent, _persona.Level(ent) switch
         {
             VisitorMood.Good => "talk-hello-good",
@@ -207,6 +215,13 @@ public sealed class StationVisitorDialogSystem : EntitySystem
         var (uid, talk, visitor) = ent;
         var user = talk.User;
         var guest = new Entity<StationVisitorComponent>(uid, visitor);
+        if (_workers.IsWorker(uid))
+        {
+            if (_workers.Act(guest, user, action))
+                Close(ent);
+            return;
+        }
+
         switch (action)
         {
             case "purpose":
@@ -354,6 +369,16 @@ public sealed class StationVisitorDialogSystem : EntitySystem
     {
         var (uid, talk, visitor) = ent;
         var options = new List<StationVisitorDialogOption>();
+        if (_workers.IsWorker(uid))
+        {
+            foreach (var option in _workers.ListOptions(uid, talk.User))
+            {
+                Add(option);
+            }
+
+            return options;
+        }
+
         switch (talk.Menu)
         {
             case About:
@@ -386,7 +411,7 @@ public sealed class StationVisitorDialogSystem : EntitySystem
 
         if (HasComp<LodgerComponent>(uid))
             Add("needs");
-        else if (!visitor.Completed)
+        else if (!visitor.Completed && !_prison.IsPrisoner(uid))
             Add("purpose");
         if (_desks.CanAsk(uid, talk.User))
             Add("papers");
@@ -402,7 +427,8 @@ public sealed class StationVisitorDialogSystem : EntitySystem
         if (!visitor.Leaving)
         {
             Add(visitor.FollowTarget == null ? "follow" : "stay");
-            Add("leave");
+            if (!_prison.IsPrisoner(uid))
+                Add("leave");
         }
 
         Add("bye");

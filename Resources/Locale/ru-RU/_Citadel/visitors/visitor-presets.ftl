@@ -1,0 +1,84 @@
+### Пресеты посетителей: внешность и лодауты
+
+cmd-visitorpresets-desc = Открывает окно пресетов посетителей: внешность и лодауты.
+cmd-visitorpresets-help = Использование: visitorpresets
+admin-player-actions-window-visitor-presets = Посетители
+
+station-visitor-console-look = Кто прилетает (персонажей: { $count }, костюмов: { $costumes })
+station-visitor-console-look-random = Случайные, без пресетов
+station-visitor-console-look-presets = Из пресетов
+station-visitor-console-look-mixed = Вперемешку
+station-visitor-console-all-here = Все персонажи из пресетов уже на станции
+
+visitor-presets-title = Пресеты посетителей
+visitor-presets-tab-looks = Внешность
+visitor-presets-tab-outfits = Лодауты
+visitor-presets-count = Сохранено: { $count }
+visitor-presets-new = Новый
+visitor-presets-delete = Удалить
+visitor-presets-delete-sure = Точно удалить?
+visitor-presets-name = Название:
+visitor-presets-name-hint = Видно только в этом списке
+visitor-presets-save = Сохранить
+visitor-presets-spawn = Вызвать сюда
+visitor-presets-spawn-hint = Сохранённый персонаж появится рядом с вами как обычный посетитель.
+visitor-presets-random-name = Случайное имя при каждом прилёте
+visitor-presets-outfit = Лодаут:
+visitor-presets-outfit-usual = Обычная одежда
+visitor-presets-outfit-any = Случайный лодаут
+visitor-presets-unnamed = Без названия
+
+visitor-presets-job = Должность на карте:
+visitor-presets-job-hint = Посетитель
+visitor-presets-sexes = Кому выдавать:
+visitor-presets-sexes-hint = Действует, когда лодаут выбирается случайно. Персонаж, которому он назначен прямо, наденет его всегда.
+visitor-presets-sex-male = Мужчины
+visitor-presets-sex-female = Женщины
+visitor-presets-sex-futanari = Футы
+visitor-presets-sex-unsexed = Без пола
+visitor-presets-chance = Случайным гостям: { $chance } %
+visitor-presets-chance-none = Случайным гостям: не выдаётся
+visitor-presets-chance-hint = Как часто случайный гость прилетает в этом костюме. В консоли должно стоять «Вперемешку» или «Из пресетов».
+visitor-presets-search = Поиск по названию или id
+visitor-presets-pick-bag = Сумка: добавить предмет
+visitor-presets-bag = Сумка
+visitor-presets-bag-count = предметов: { $count }
+visitor-presets-bag-full = В сумке уже слишком много разных предметов.
+visitor-presets-found = Найдено: { $count }
+visitor-presets-found-many = Найдено: { $count }, показано: { $shown }. Уточните поиск.
+
+visitor-presets-welcome = Выберите пресет слева или соберите новый.
+visitor-presets-unsaved = Есть несохранённые изменения. Нажмите ещё раз, чтобы отбросить их.
+visitor-presets-save-first = Сначала сохраните изменения.
+visitor-presets-saved = Сохранено: { $title }
+visitor-presets-save-failed = Не удалось записать файл. Подробности в логе сервера.
+visitor-presets-too-many = Сохранено слишком много пресетов.
+visitor-presets-no-species = Неизвестная раса: { $species }
+visitor-presets-too-young = Персонажу должно быть не меньше { $age } лет.
+visitor-presets-deleted = Удалено.
+visitor-presets-delete-failed = Не удалось удалить.
+visitor-presets-spawned = Персонаж появился рядом с вами.
+visitor-presets-spawn-failed = Не удалось создать персонажа.
+visitor-presets-left-out = Не поместилось: { $items }
+
+visitor-presets-slot-head = Голова
+visitor-presets-slot-eyes = Глаза
+visitor-presets-slot-ears = Левое ухо
+visitor-presets-slot-earsright = Правое ухо
+visitor-presets-slot-mask = Маска
+visitor-presets-slot-neck = Шея
+visitor-presets-slot-jumpsuit = Комбинезон
+visitor-presets-slot-outerclothing = Верхняя одежда
+visitor-presets-slot-gloves = Перчатки
+visitor-presets-slot-wrists = Запястья
+visitor-presets-slot-belt = Пояс
+visitor-presets-slot-back = Спина
+visitor-presets-slot-suitstorage = На костюме
+visitor-presets-slot-pocket1 = Карман 1
+visitor-presets-slot-pocket2 = Карман 2
+visitor-presets-slot-shoes = Обувь
+visitor-presets-slot-socks = Носки
+visitor-presets-slot-underwear = Трусы
+visitor-presets-slot-undershirt = Нижняя рубашка
+visitor-presets-slot-plug = Пробка
+visitor-presets-slot-groin = Пах

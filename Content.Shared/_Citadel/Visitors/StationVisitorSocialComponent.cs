@@ -20,6 +20,29 @@ public sealed partial class StationVisitorSocialComponent : Component
     [DataField]
     public bool Horny;
 
+    /// <summary>
+    /// An aphrodisiac acts on the visitor now.
+    /// </summary>
+    [ViewVariables]
+    public bool Aphrodisiac;
+
+    public bool IsHorny => Horny || Aphrodisiac;
+
+    /// <summary>
+    /// A short fight over an insult. The visitor stays on the station after it.
+    /// </summary>
+    [ViewVariables]
+    public bool Brawl;
+
+    /// <summary>
+    /// The visitor opened its own fly or pulled its own jacket down, so it also puts them back.
+    /// </summary>
+    [ViewVariables]
+    public bool OpenedFly;
+
+    [ViewVariables]
+    public bool PulledDown;
+
     [DataField]
     public StationVisitorCharacter Character = StationVisitorCharacter.Calm;
 

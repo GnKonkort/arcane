@@ -1,4 +1,9 @@
 using System.Linq;
+using Content.Server.Traits;
+using Content.Shared.CCVar;
+using Content.Shared.DetailExaminable;
+using Content.Shared.Storage.EntitySystems;
+using Robust.Shared.Configuration;
 using Content.Goobstation.Shared.Vehicles;
 using Content.Server._Citadel.NPC;
 using Content.Server.AlertLevel;
@@ -79,6 +84,17 @@ public sealed partial class StationVisitorSystem : EntitySystem
     private const float RecallSpeedMultiplier = 2.4f;
     private const float PanicSpeedMultiplier = 1.25f;
     private static readonly ProtoId<DamageTypePrototype> BluntDamage = "Blunt";
+    private const float UnderwearChance = 0.9f;
+
+    private static readonly string[] MaleUnderwear =
+        ["ClothingUnderwearBoxerShorts", "ClothingUnderwearBoxerShortsBriefs", "ClothingUnderwearBoxerShortsStriped", "ClothingUnderwearBoxerShortsLong", "ClothingUnderwearBoxerShortsHeart"];
+
+    private static readonly string[] FemaleUnderwear =
+        ["ClothingUnderwearPanties", "ClothingUnderwearPantiesAlt", "ClothingUnderwearPantiesSlim", "ClothingUnderwearPantiesStriped", "ClothingUnderwearPantiesThin", "ClothingUnderwearThong"];
+
+    private static readonly string[] Bras =
+        ["ClothingUndershirtBra", "ClothingUndershirtBraAlt", "ClothingUndershirtBraSport", "ClothingUndershirtBraStrapless", "ClothingUndershirtBraStriped", "ClothingUndershirtBraThin"];
+
     [Dependency] private readonly IPrototypeManager _proto = default!;
     [Dependency] private readonly IRobustRandom _random = default!;
     [Dependency] private readonly IGameTiming _timing = default!;
@@ -109,6 +125,14 @@ public sealed partial class StationVisitorSystem : EntitySystem
     [Dependency] private readonly StackSystem _stacks = default!;
     [Dependency] private readonly MovementSpeedModifierSystem _speed = default!;
     [Dependency] private readonly StationVisitorSocialSystem _social = default!;
+    [Dependency] private readonly StationVisitorPrisonSystem _prison = default!;
+    [Dependency] private readonly StationVisitorCraftSystem _craft = default!;
+    [Dependency] private readonly StationVisitorReadingSystem _reading = default!;
+    [Dependency] private readonly VisitorPresetSystem _presets = default!;
+    [Dependency] private readonly TraitSystem _traits = default!;
+    [Dependency] private readonly IConfigurationManager _cfg = default!;
+    [Dependency] private readonly NpcGunDebugSystem _debug = default!;
+    [Dependency] private readonly SharedStorageSystem _storage = default!;
     [Dependency] private readonly StationVisitorPersonalitySystem _personality = default!;
     [Dependency] private readonly StationVisitorMindSystem _mind = default!;
     [Dependency] private readonly StationVisitorNeedsSystem _needs = default!;
@@ -139,7 +163,7 @@ public sealed partial class StationVisitorSystem : EntitySystem
     {
         var station = _stations.GetOwningStation(ent);
         if (station != null && TryGetSpawnCoordinates(station.Value, out var coords))
-            SpawnVisitor(coords, station);
+            TryArrive(coords, station.Value);
         else
             SpawnVisitor(Transform(ent).Coordinates, station);
         QueueDel(ent);
@@ -148,12 +172,15 @@ public sealed partial class StationVisitorSystem : EntitySystem
     private void OnVisitorMapInit(Entity<StationVisitorComponent> ent, ref MapInitEvent args)
     {
         _ui.SetUi(ent.Owner, StationVisitorUiKey.Key, new InterfaceData("Content.Client._Citadel.Visitors.StationVisitorBoundUserInterface", -1f));
+        ent.Comp.NextLeisure = _timing.CurTime + TimeSpan.FromSeconds(_random.NextFloat(60f, 240f));
         ent.Comp.NextDestination = _timing.CurTime + TimeSpan.FromSeconds(_random.NextFloat(25f, 50f));
         if (ent.Comp.ArrivedAt == TimeSpan.Zero)
             ent.Comp.ArrivedAt = _timing.CurTime;
         _social.InitializeVisitor(ent, ent.Comp.Station);
         _needs.InitializeVisitor(ent);
         _leisure.InitializeVisitor(ent);
+        _craft.InitializeVisitor(ent);
+        _reading.InitializeVisitor(ent);
     }
 
     public override void Update(float frameTime)
@@ -212,7 +239,7 @@ public sealed partial class StationVisitorSystem : EntitySystem
             if (!TryGetSpawnCoordinates(station, out var coords))
                 break;
 
-            if (SpawnVisitor(coords, station) != null)
+            if (TryArrive(coords, station))
                 spawned++;
         }
 
@@ -279,7 +306,9 @@ public sealed partial class StationVisitorSystem : EntitySystem
         spawned = SpawnVisitorGroup(station, GetArrivalGroupSize(station), force: true);
         if (spawned <= 0)
         {
-            error = "station-visitor-console-no-room";
+            error = record.LookMode == StationVisitorLookMode.Presets && CountVisitors(station) < MaxVisitors(station)
+                ? "station-visitor-console-all-here"
+                : "station-visitor-console-no-room";
             return false;
         }
 
@@ -315,6 +344,12 @@ public sealed partial class StationVisitorSystem : EntitySystem
             && _alerts.GetLevel(station) is "red" or "gamma" or "delta";
     }
 
+    public void SetLookMode(EntityUid station, StationVisitorLookMode mode)
+    {
+        if (Enum.IsDefined(mode))
+            GetRecord(station).LookMode = mode;
+    }
+
     public void SetSpawnMode(EntityUid station, StationVisitorSpawnMode mode)
     {
         GetRecord(station).SpawnMode = mode;
@@ -322,8 +357,8 @@ public sealed partial class StationVisitorSystem : EntitySystem
 
     private bool BelongsToStation(EntityUid uid, StationVisitorComponent visitor, TransformComponent xform, EntityUid station)
     {
-        // A revealed traitor is nobody's guest any more.
-        if (_traitors.IsLost(uid))
+        // A revealed traitor is nobody's guest any more, and a hired worker never was one.
+        if (_traitors.IsLost(uid) || _workers.IsWorker(uid))
             return false;
 
         if (visitor.Station == station)
@@ -453,12 +488,24 @@ public sealed partial class StationVisitorSystem : EntitySystem
         return true;
     }
 
-    public EntityUid? SpawnVisitor(EntityCoordinates coordinates, EntityUid? station)
+    public EntityUid? StationAt(EntityUid uid)
     {
-        var profile = HumanoidCharacterProfile.Random();
-        if (profile.Sex != Sex.Male)
-            profile.Appearance = profile.Appearance.WithFacialHairStyleName(HairStyles.DefaultFacialHairStyle);
+        return _stations.GetOwningStation(uid);
+    }
 
+    /// <summary>
+    /// The next arrival. Whether it is a stranger or one of the saved characters is set on the console.
+    /// </summary>
+    private bool TryArrive(EntityCoordinates coordinates, EntityUid station)
+    {
+        return _presets.PickArrival(GetRecord(station).LookMode) is { } arrival && SpawnVisitor(coordinates, station, arrival) != null;
+    }
+
+    /// <param name="arrival">Who arrives. Null makes up a random visitor.</param>
+    /// <param name="left">Gets the names of things from the outfit that found no place.</param>
+    public EntityUid? SpawnVisitor(EntityCoordinates coordinates, EntityUid? station, VisitorArrival? arrival = null, List<string>? left = null)
+    {
+        var (profile, look, outfit) = arrival ?? new VisitorArrival(_presets.RandomProfile());
         if (!_proto.TryIndex<SpeciesPrototype>(profile.Species, out var species))
             return null;
 
@@ -472,8 +519,21 @@ public sealed partial class StationVisitorSystem : EntitySystem
         if (station != null)
             GetRecord(station.Value).TotalVisitors++;
         var nearby = SnapshotLooseItems(coordinates);
-        DressVisitor(uid, visitor);
+        if (outfit == null)
+            DressVisitor(uid, visitor);
+        else
+            DressVisitor(uid, visitor, outfit, left);
+
+        // What a saved character wears underneath is up to the one who made it.
+        if (outfit != null && look == null)
+        {
+            GiveUnderwear(uid);
+            _debug.LogAction(uid, "visitor-costume", extra: outfit.Id);
+        }
+
         EnsureCarryBag(uid);
+        if (outfit != null)
+            PackBag(uid, outfit, left);
         DeleteNewLooseItems(coordinates, nearby, uid);
         AssignNeed(uid, visitor, station);
         SetupNpc(uid);
@@ -484,6 +544,8 @@ public sealed partial class StationVisitorSystem : EntitySystem
         _needs.InitializeVisitor(uid);
         _persona.InitializeVisitor(uid);
         _traitors.TryAssign(uid, station);
+        if (look != null)
+            ApplyLook(uid, station, look, profile);
         return uid;
     }
 
@@ -520,7 +582,78 @@ public sealed partial class StationVisitorSystem : EntitySystem
             DressPlasmaman(uid, job?.ID);
         else
             EnsureClothes(uid);
+        GiveUnderwear(uid);
         GiveVisitorId(uid, visitor);
+    }
+
+    /// <summary>
+    /// What a random visitor does not have: traits, a description, and friends from an earlier visit.
+    /// </summary>
+    private void ApplyLook(EntityUid uid, EntityUid? station, VisitorLook look, HumanoidCharacterProfile profile)
+    {
+        EnsureComp<VisitorPresetComponent>(uid).Look = look.Id;
+        _traits.ApplyTraits(uid, profile);
+        if (_cfg.GetCVar(CCVars.FlavorText))
+            EnsureComp<DetailExaminableComponent>(uid).SetProfile(profile);
+        if (!look.RandomName && station != null)
+            _social.Remember(uid, station.Value, look.Id);
+        _debug.LogAction(uid, "visitor-preset", extra: $"look={look.Id} outfit={look.Outfit}");
+    }
+
+    private void DressVisitor(EntityUid uid, StationVisitorComponent visitor, VisitorOutfit outfit, List<string>? left)
+    {
+        visitor.JobName = outfit.JobTitle.Length > 0 ? outfit.JobTitle : Loc.GetString("job-name-visitor");
+
+        // In the order of the body template, so a pocket or a belt has something to hang on.
+        foreach (var slot in VisitorOutfitRules.Slots(_proto))
+        {
+            if (!outfit.Worn.TryGetValue(slot.Name, out var worn) || !_proto.HasIndex<EntityPrototype>(worn))
+                continue;
+
+            var item = SpawnAtPosition(worn, Transform(uid).Coordinates);
+            if (_inventory.TryEquip(uid, item, slot.Name, silent: true, force: true))
+                continue;
+
+            left?.Add(Name(item));
+            Del(item);
+        }
+
+        // Without its suit a plasmaman burns, whatever the outfit says.
+        if (IsPlasmaman(uid) && !outfit.Worn.GetValueOrDefault("jumpsuit", string.Empty).Contains("Envirosuit", StringComparison.Ordinal))
+            DressPlasmaman(uid, null);
+        GiveVisitorId(uid, visitor);
+    }
+
+    private void PackBag(EntityUid uid, VisitorOutfit outfit, List<string>? left)
+    {
+        foreach (var (id, amount) in outfit.Bag)
+        {
+            if (!_proto.HasIndex<EntityPrototype>(id))
+                continue;
+
+            for (var i = 0; i < amount; i++)
+            {
+                var item = SpawnAtPosition(id, Transform(uid).Coordinates);
+                if (TryPack(uid, item))
+                    continue;
+
+                left?.Add(Name(item));
+                Del(item);
+            }
+        }
+    }
+
+    private bool TryPack(EntityUid uid, EntityUid item)
+    {
+        foreach (var slot in new[] { "back", "belt" })
+        {
+            if (_inventory.TryGetSlotEntity(uid, slot, out var bag)
+                && TryComp<StorageComponent>(bag, out var storage)
+                && _storage.Insert(bag.Value, item, out _, storageComp: storage, playSound: false))
+                return true;
+        }
+
+        return false;
     }
 
     private bool IsPlasmaman(EntityUid uid)
@@ -596,6 +729,18 @@ public sealed partial class StationVisitorSystem : EntitySystem
 
         if (!_inventory.TryGetSlotEntity(uid, "shoes", out _))
             TryWear(uid, "shoes", "ClothingShoesColorBlack");
+    }
+
+    private void GiveUnderwear(EntityUid uid)
+    {
+        if (!TryComp<HumanoidAppearanceComponent>(uid, out var humanoid))
+            return;
+
+        var male = humanoid.Sex == Sex.Male;
+        if (_random.Prob(UnderwearChance) && !_inventory.TryGetSlotEntity(uid, "underwear", out _))
+            TryWear(uid, "underwear", _random.Pick(male ? MaleUnderwear : FemaleUnderwear));
+        if (_random.Prob(UnderwearChance) && _social.HasBreasts(uid) && !_inventory.TryGetSlotEntity(uid, "undershirt", out _))
+            TryWear(uid, "undershirt", _random.Pick(Bras));
     }
 
     private void EnsureCarryBag(EntityUid uid)
@@ -1203,7 +1348,7 @@ public sealed partial class StationVisitorSystem : EntitySystem
         if (visitor.Completed || visitor.Leaving || visitor.ArrivedAt == TimeSpan.Zero || HasComp<LodgerComponent>(uid) || _social.IsHeld(uid) || _orders.IsDining(uid))
             return;
 
-        if (_timing.CurTime - visitor.ArrivedAt < TimeSpan.FromMinutes(20))
+        if (_prison.IsDetained(uid) || _timing.CurTime - visitor.ArrivedAt < TimeSpan.FromMinutes(20))
             return;
 
         BeginLeave((uid, visitor));
@@ -1211,7 +1356,7 @@ public sealed partial class StationVisitorSystem : EntitySystem
 
     private void BeginLeave(Entity<StationVisitorComponent> ent, bool answer = false)
     {
-        if (_traitors.IsLost(ent))
+        if (_traitors.IsLost(ent) || _prison.IsDetained(ent))
             return;
 
         ent.Comp.Leaving = true;
@@ -1225,8 +1370,40 @@ public sealed partial class StationVisitorSystem : EntitySystem
         SyncBlackboard(ent);
     }
 
+    /// <summary>
+    /// Slips away from arrest. No farewell, and nobody is told.
+    /// </summary>
+    public void RunAway(Entity<StationVisitorComponent> ent)
+    {
+        ent.Comp.Leaving = true;
+        ent.Comp.LeaveGoal = null;
+        ent.Comp.FollowTarget = null;
+        EndPlan(ent);
+        SyncBlackboard(ent);
+    }
+
+    /// <summary>
+    /// The way home is cut short by an arrest.
+    /// </summary>
+    public void CallBack(Entity<StationVisitorComponent> ent)
+    {
+        ent.Comp.Leaving = false;
+        ent.Comp.Recalled = false;
+        ent.Comp.RecallDeadline = TimeSpan.Zero;
+        ent.Comp.LeaveGoal = null;
+        ent.Comp.FollowTarget = null;
+        ent.Comp.WanderGoal = null;
+        ent.Comp.GlobalWander = false;
+        _speed.RefreshMovementSpeedModifiers(ent);
+        SyncBlackboard(ent);
+    }
+
     private void BeginRecall(Entity<StationVisitorComponent> ent)
     {
+        // Whoever is under arrest stays there.
+        if (_prison.IsDetained(ent))
+            return;
+
         ent.Comp.Recalled = true;
         ent.Comp.RecallDeadline = _timing.CurTime + TimeSpan.FromSeconds(90);
         BeginLeave(ent, answer: true);
@@ -1238,8 +1415,8 @@ public sealed partial class StationVisitorSystem : EntitySystem
         if (!visitor.Recalled || visitor.RecallDeadline == TimeSpan.Zero || _timing.CurTime < visitor.RecallDeadline)
             return;
 
-        // Nobody vanishes from a hiding place.
-        if (_mind.IsPanicking(uid))
+        // Nobody vanishes from a hiding place or from handcuffs.
+        if (_mind.IsPanicking(uid) || _prison.IsDetained(uid))
         {
             visitor.RecallDeadline = _timing.CurTime + TimeSpan.FromSeconds(45);
             return;
@@ -1253,7 +1430,7 @@ public sealed partial class StationVisitorSystem : EntitySystem
     /// </summary>
     private void UpdateLeave(EntityUid uid, StationVisitorComponent visitor, TransformComponent xform)
     {
-        if (!visitor.Leaving || _social.IsHeld(uid))
+        if (!visitor.Leaving || _social.IsHeld(uid) || _prison.IsCuffed(uid))
             return;
 
         // The shuttle that was the way out has flown off.
@@ -1362,7 +1539,7 @@ public sealed partial class StationVisitorSystem : EntitySystem
 
     public void SendVisitorToCryo(EntityUid uid)
     {
-        if (!TryComp<StationVisitorComponent>(uid, out var visitor) || visitor.Leaving || _traitors.IsLost(uid))
+        if (!TryComp<StationVisitorComponent>(uid, out var visitor) || visitor.Leaving || _traitors.IsLost(uid) || _prison.IsDetained(uid) || _workers.IsWorker(uid))
             return;
 
         visitor.Recalled = true;

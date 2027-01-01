@@ -24,14 +24,12 @@ public sealed partial class StationVisitorBeaconSystem : EntitySystem
     // A beacon with an explicit purpose wins over one that only has a matching default name.
     private const float UnnamedPenalty = 1_000_000f;
 
+    [Dependency] private readonly StationVisitorPrisonSystem _prison = default!;
     [Dependency] private readonly IGameTiming _timing = default!;
     [Dependency] private readonly SharedStationSystem _stations = default!;
     [Dependency] private readonly SharedTransformSystem _transform = default!;
     [Dependency] private readonly EntityLookupSystem _lookup = default!;
-    [Dependency] private readonly SharedContainerSystem _containers = default!;
-    [Dependency] private readonly NpcInventorySystem _inventory = default!;
     [Dependency] private readonly StationVisitorSystem _visitors = default!;
-    [Dependency] private readonly StationVisitorMindSystem _mind = default!;
     [Dependency] private readonly StationVisitorSpeechSystem _speech = default!;
     [Dependency] private readonly ExamineSystemShared _examine = default!;
     [Dependency] private readonly IPrototypeManager _proto = default!;
@@ -240,7 +238,7 @@ public sealed partial class StationVisitorBeaconSystem : EntitySystem
             if (station != null && _stations.GetOwningStation(other, beaconXform) != station)
                 continue;
 
-            if (IsAvoided(uid, other))
+            if (IsAvoided(uid, other) || !_prison.Allows(uid, other))
                 continue;
 
             var delta = _transform.GetWorldPosition(beaconXform) - _transform.GetWorldPosition(xform);
@@ -256,71 +254,5 @@ public sealed partial class StationVisitorBeaconSystem : EntitySystem
         }
 
         return found;
-    }
-
-    private EntityUid? FindLooseBook(TransformComponent xform)
-    {
-        EntityUid? book = null;
-        var best = float.MaxValue;
-        foreach (var paper in _lookup.GetEntitiesInRange<PaperComponent>(xform.Coordinates, HelpRange, LookupFlags.Uncontained))
-        {
-            if (!HasBookTag(paper.Owner)
-                || !xform.Coordinates.TryDistance(EntityManager, Transform(paper).Coordinates, out var distance)
-                || distance >= best)
-                continue;
-
-            best = distance;
-            book = paper.Owner;
-        }
-
-        return book;
-    }
-
-    private bool TryGetShelf(EntityUid beacon, out EntityUid shelf)
-    {
-        shelf = default;
-        foreach (var other in _lookup.GetEntitiesInRange<Content.Shared.Storage.StorageComponent>(Transform(beacon).Coordinates, HelpRange))
-        {
-            foreach (var item in other.Comp.Container.ContainedEntities)
-            {
-                if (!HasBookTag(item))
-                    continue;
-
-                shelf = other.Owner;
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private EntityUid? TakeShelfBook(EntityUid shelf)
-    {
-        if (!TryComp<Content.Shared.Storage.StorageComponent>(shelf, out var storage))
-            return null;
-
-        foreach (var item in storage.Container.ContainedEntities)
-        {
-            if (!HasBookTag(item))
-                continue;
-
-            if (!_containers.Remove(item, storage.Container))
-                continue;
-
-            return item;
-        }
-
-        return null;
-    }
-
-    private bool HasBookTag(EntityUid item)
-    {
-        // A bookshelf has the word in its name as well.
-        var proto = MetaData(item).EntityPrototype;
-        if (proto == null || !HasComp<Content.Shared.Item.ItemComponent>(item))
-            return false;
-
-        return proto.ID.Contains("Book", StringComparison.OrdinalIgnoreCase)
-            || proto.ID.Contains("book", StringComparison.Ordinal);
     }
 }

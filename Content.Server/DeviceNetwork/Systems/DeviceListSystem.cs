@@ -67,7 +67,14 @@ public sealed class DeviceListSystem : SharedDeviceListSystem
                 Log.Error("Failed to find DeviceNetworkComponent in DeviceListComponent Devices");
                 continue;
             }
-            DebugTools.Assert(dev_comp.DeviceLists.Contains(listUid));
+
+            // модифицированно Citadel: when a blast deletes half of the station, the two lists may differ for a moment.
+            // That is repaired here instead of stopping the server.
+            if (TerminatingOrDeleted(dev_enty) || TerminatingOrDeleted(listUid) || dev_comp.DeviceLists.Contains(listUid))
+                continue;
+
+            Log.Error($"{ToPrettyString(dev_enty)} did not know that it is in the device list of {ToPrettyString(listUid)}");
+            dev_comp.DeviceLists.Add(listUid);
         }
     }
 

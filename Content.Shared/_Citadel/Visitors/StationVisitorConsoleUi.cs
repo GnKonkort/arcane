@@ -22,7 +22,10 @@ public sealed class StationVisitorConsoleBuiState(
     int limit,
     bool limitSet,
     float rating,
-    List<StationVisitorReview> reviews) : BoundUserInterfaceState
+    List<StationVisitorReview> reviews,
+    StationVisitorLookMode lookMode,
+    int looks,
+    int costumes) : BoundUserInterfaceState
 {
     public int CurrentVisitors { get; } = currentVisitors;
     public int TotalVisitors { get; } = totalVisitors;
@@ -45,6 +48,17 @@ public sealed class StationVisitorConsoleBuiState(
     /// </summary>
     public float Rating { get; } = rating;
     public List<StationVisitorReview> Reviews { get; } = reviews;
+    public StationVisitorLookMode LookMode { get; } = lookMode;
+
+    /// <summary>
+    /// How many characters administrators have saved.
+    /// </summary>
+    public int Looks { get; } = looks;
+
+    /// <summary>
+    /// How many outfits random visitors may get.
+    /// </summary>
+    public int Costumes { get; } = costumes;
 }
 
 [Serializable, NetSerializable]
@@ -64,6 +78,12 @@ public sealed class StationVisitorConsoleSetLimitMessage(int? limit) : BoundUser
 
 [Serializable, NetSerializable]
 public sealed class StationVisitorConsoleToggleBanMessage : BoundUserInterfaceMessage;
+
+[Serializable, NetSerializable]
+public sealed class StationVisitorConsoleSetLookMessage(StationVisitorLookMode mode) : BoundUserInterfaceMessage
+{
+    public StationVisitorLookMode Mode { get; } = mode;
+}
 
 [Serializable, NetSerializable]
 public sealed class StationVisitorConsoleSetSpawnMessage(StationVisitorSpawnMode mode) : BoundUserInterfaceMessage

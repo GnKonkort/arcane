@@ -15,6 +15,7 @@ public sealed class StationVisitorConsoleBoundUserInterface(EntityUid owner, Enu
         _window.OnForceCall += () => SendMessage(new StationVisitorConsoleForceCallMessage());
         _window.OnToggleBan += () => SendMessage(new StationVisitorConsoleToggleBanMessage());
         _window.OnSpawnMode += mode => SendMessage(new StationVisitorConsoleSetSpawnMessage(mode));
+        _window.OnLookMode += mode => SendMessage(new StationVisitorConsoleSetLookMessage(mode));
         _window.OnLimit += limit => SendMessage(new StationVisitorConsoleSetLimitMessage(limit));
         _window.OnClose += Close;
         _window.OpenCentered();

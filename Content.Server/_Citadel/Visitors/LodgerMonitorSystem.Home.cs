@@ -92,7 +92,7 @@ public sealed partial class LodgerMonitorSystem
 
         if (lodger.NapUntil is not { } until)
         {
-            if (!_buckle.TryBuckle(uid, uid, goal, popup: false))
+            if (!_visitors.TryTakeSeat(uid, goal))
                 return VisitorStep.Failed;
 
             lodger.NapUntil = _timing.CurTime + TimeSpan.FromSeconds(_random.NextFloat(70f, 130f));
@@ -172,12 +172,14 @@ public sealed partial class LodgerMonitorSystem
 
     private EntityUid? FindFreeBed(EntityUid monitor)
     {
-        if (!_rooms.TryGetValue(monitor, out var room))
-            return null;
+        return _rooms.TryGetValue(monitor, out var room) ? FindFreeBed(room.Grid, room.Tiles) : null;
+    }
 
-        foreach (var bed in BedsOnTiles(room.Grid, room.Tiles))
+    public EntityUid? FindFreeBed(EntityUid grid, HashSet<Vector2i> tiles)
+    {
+        foreach (var bed in BedsOnTiles(grid, tiles))
         {
-            if (TryComp<StrapComponent>(bed, out var strap) && strap.BuckledEntities.Count == 0)
+            if (TryComp<StrapComponent>(bed, out var strap) && strap.BuckledEntities.Count < PlacesIn(bed))
                 return bed;
         }
 

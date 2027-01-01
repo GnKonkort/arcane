@@ -1,0 +1,86 @@
+<controls:FancyWindow xmlns="https://spacestation14.io"
+                      xmlns:controls="clr-namespace:Content.Client.UserInterface.Controls"
+                      xmlns:gfx="clr-namespace:Robust.Client.Graphics;assembly=Robust.Client"
+                      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                      x:Class="Content.Client._Citadel.Visitors.VisitorPresetsWindow"
+                      Title="{Loc visitor-presets-title}"
+                      MinSize="1120 640"
+                      SetSize="1260 820">
+    <BoxContainer Orientation="Vertical" Margin="8" SeparationOverride="6">
+        <TabContainer Name="Tabs" VerticalExpand="True" HorizontalExpand="True">
+            <BoxContainer Orientation="Horizontal" Margin="8" SeparationOverride="10">
+                <BoxContainer Name="LookSide" Orientation="Vertical" SetWidth="220" SeparationOverride="4">
+                    <Label Name="LookCount" StyleClasses="LabelSubText" />
+                    <ItemList Name="LookList" VerticalExpand="True" />
+                    <Button Name="NewLook" Text="{Loc visitor-presets-new}" />
+                </BoxContainer>
+                <BoxContainer Orientation="Vertical" HorizontalExpand="True" SeparationOverride="6">
+                    <BoxContainer Orientation="Horizontal" SeparationOverride="8">
+                        <Label Text="{Loc visitor-presets-name}" />
+                        <LineEdit Name="LookTitle" HorizontalExpand="True" PlaceHolder="{Loc visitor-presets-name-hint}" />
+                        <Button Name="SaveLook" Text="{Loc visitor-presets-save}" />
+                        <Button Name="SpawnLook" Text="{Loc visitor-presets-spawn}" ToolTip="{Loc visitor-presets-spawn-hint}" />
+                    </BoxContainer>
+                    <BoxContainer Orientation="Horizontal" SeparationOverride="8">
+                        <CheckBox Name="RandomName" Text="{Loc visitor-presets-random-name}" />
+                        <Control HorizontalExpand="True" />
+                        <Label Text="{Loc visitor-presets-outfit}" />
+                        <OptionButton Name="LookOutfit" MinWidth="240" />
+                    </BoxContainer>
+                    <BoxContainer Name="EditorHost" Orientation="Vertical" VerticalExpand="True" HorizontalExpand="True" />
+                </BoxContainer>
+            </BoxContainer>
+
+            <BoxContainer Orientation="Horizontal" Margin="8" SeparationOverride="10">
+                <BoxContainer Name="OutfitSide" Orientation="Vertical" SetWidth="220" SeparationOverride="4">
+                    <Label Name="OutfitCount" StyleClasses="LabelSubText" />
+                    <ItemList Name="OutfitList" VerticalExpand="True" />
+                    <Button Name="NewOutfit" Text="{Loc visitor-presets-new}" />
+                </BoxContainer>
+                <BoxContainer Orientation="Vertical" HorizontalExpand="True" SeparationOverride="6">
+                    <BoxContainer Orientation="Horizontal" SeparationOverride="8">
+                        <Label Text="{Loc visitor-presets-name}" />
+                        <LineEdit Name="OutfitTitle" HorizontalExpand="True" PlaceHolder="{Loc visitor-presets-name-hint}" />
+                        <Button Name="SaveOutfit" Text="{Loc visitor-presets-save}" />
+                    </BoxContainer>
+                    <BoxContainer Orientation="Horizontal" SeparationOverride="8">
+                        <Label Text="{Loc visitor-presets-job}" />
+                        <LineEdit Name="OutfitJob" HorizontalExpand="True" PlaceHolder="{Loc visitor-presets-job-hint}" />
+                    </BoxContainer>
+                    <BoxContainer Name="SexRow" Orientation="Horizontal" SeparationOverride="4">
+                        <Label Text="{Loc visitor-presets-sexes}" ToolTip="{Loc visitor-presets-sexes-hint}" MouseFilter="Stop" />
+                    </BoxContainer>
+                    <BoxContainer Orientation="Horizontal" SeparationOverride="8">
+                        <Label Name="ChanceLabel" MinWidth="230" ToolTip="{Loc visitor-presets-chance-hint}" MouseFilter="Stop" />
+                        <Slider Name="ChanceSlider" MinValue="0" MaxValue="100" Rounded="True" HorizontalExpand="True" VerticalAlignment="Center" />
+                    </BoxContainer>
+                    <ScrollContainer VerticalExpand="True" HorizontalExpand="True" HScrollEnabled="False">
+                        <BoxContainer Orientation="Vertical" HorizontalExpand="True" SeparationOverride="2">
+                            <BoxContainer Name="SlotRows" Orientation="Vertical" HorizontalExpand="True" SeparationOverride="2" />
+                            <BoxContainer Name="BagRows" Orientation="Vertical" HorizontalExpand="True" SeparationOverride="2" Margin="0 6 0 0" />
+                        </BoxContainer>
+                    </ScrollContainer>
+                </BoxContainer>
+                <BoxContainer Orientation="Vertical" SetWidth="380" SeparationOverride="4">
+                    <Label Name="PickLabel" StyleClasses="LabelHeading" ClipText="True" />
+                    <LineEdit Name="Search" PlaceHolder="{Loc visitor-presets-search}" />
+                    <ItemList Name="Items" VerticalExpand="True" />
+                    <Label Name="FoundLabel" StyleClasses="LabelSubText" />
+                </BoxContainer>
+                <BoxContainer Orientation="Vertical" SetWidth="180" SeparationOverride="4" VerticalAlignment="Center">
+                    <SpriteView Name="Preview" Scale="5 5" SetSize="180 260" />
+                    <BoxContainer Orientation="Horizontal" HorizontalAlignment="Center" SeparationOverride="4">
+                        <Button Name="TurnLeft" Text="◀" />
+                        <Button Name="TurnRight" Text="▶" />
+                    </BoxContainer>
+                </BoxContainer>
+            </BoxContainer>
+        </TabContainer>
+        <PanelContainer HorizontalExpand="True">
+            <PanelContainer.PanelOverride>
+                <gfx:StyleBoxFlat BackgroundColor="#1C2228" />
+            </PanelContainer.PanelOverride>
+            <Label Name="NoticeLabel" Margin="8 3" ClipText="True" Text="{Loc visitor-presets-welcome}" />
+        </PanelContainer>
+    </BoxContainer>
+</controls:FancyWindow>

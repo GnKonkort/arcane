@@ -73,6 +73,7 @@ public sealed partial class StationVisitorTraitorSystem
     {
         return TryComp<StationVisitorTraitorComponent>(uid, out var traitor) &&
                traitor is { Revealed: true, Hidden: false } &&
+               !_prison.IsPrisoner(uid) &&
                (!traitor.HasGoal ||
                 traitor.Exposed && _guns.IsAlert(uid, FightRange) ||
                 TryComp<StationVisitorChangelingComponent>(uid, out var ling) && ling.AttackUntil != null);

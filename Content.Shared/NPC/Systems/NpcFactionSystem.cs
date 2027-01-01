@@ -7,6 +7,10 @@ using System.Collections.Frozen;
 using System.Linq;
 using Content.Shared.Stealth.Components; // Goobstation - filter out stealthed entities
 
+using Content.Shared._Citadel.NPC;
+using Content.Shared.Humanoid;
+using Content.Shared.Mind.Components;
+
 namespace Content.Shared.NPC.Systems;
 
 /// <summary>
@@ -191,6 +195,11 @@ public sealed partial class NpcFactionSystem : EntitySystem
             // ignore mobs that have both hostile faction and the same faction,
             // otherwise having multiple factions is strictly negative
             .Where(target => !IsEntityFriendly((ent, ent.Comp1), target));
+
+        // модифицированно Citadel: guards that do not know who is an agent
+        if (TryComp<SelectiveHostilityComponent>(ent, out var selective))
+            hostiles = hostiles.Where(target => selective.Guilty.Contains(target) || !IsPerson(target));
+
         if (!Resolve(ent, ref ent.Comp2, false))
             return hostiles.Where(target => !_stealthQuery.TryComp(target, out var stealth) || !stealth.Enabled); // Goobstation - Filter out stealthed entities
 
@@ -200,6 +209,12 @@ public sealed partial class NpcFactionSystem : EntitySystem
             .Union(GetHostiles(faction))
             .Where(target => !IsIgnored(faction, target))
             .Where(target => !_stealthQuery.TryComp(target, out var stealth) || !stealth.Enabled); // Goobstation - Filter out stealthed entities
+    }
+
+    // модифицированно Citadel: a humanoid with a player behind it, even one that has left for a while
+    private bool IsPerson(EntityUid target)
+    {
+        return HasComp<HumanoidAppearanceComponent>(target) && TryComp<MindContainerComponent>(target, out var mind) && mind.HasMind;
     }
 
     public IEnumerable<EntityUid> GetNearbyFriendlies(Entity<NpcFactionMemberComponent?> ent, float range)
